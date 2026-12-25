@@ -6,43 +6,60 @@
  * through the factory's `require`; everything else is bundled here.
  */
 import * as React from 'react'
-import { DocxEditor } from '@docx-editor.dev/react'
+import { DocxEditor, LocaleProvider } from '@docx-editor.dev/react'
+import { en } from '@docx-editor.dev/i18n/en'
+import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
 
 /** One stable empty font list: browser measurement, no packaged font files yet. */
 const EMPTY_FONTS = []
 
 /** The scroll container takes the remaining height under the Root context. */
-const VIEWPORT_STYLE = { flex: '1 1 auto', minHeight: 0, minWidth: 0 }
+const VIEWPORT_STYLE = { flex: '1 1 0%', minHeight: 0, minWidth: 0 }
 
 /**
- * Render the read-only DOCX view.
+ * Render the DOCX editor with its formatting toolbar and document surface.
  *
- * Composition is deliberate: the packaged `<DocxEditor chrome={false}>` does
- * not forward `colorMode` to its Root, while Root here lets the viewport follow
- * DSH's light/dark scheme and leaves room for our own toolbar and selection
- * controls in later phases.
+ * Composition is deliberate: the packaged `<DocxEditor>` does not give us the
+ * slim save strip owned by the sidebar preview. Root here forwards `colorMode`,
+ * `locale`, and the editor callbacks while Toolbar + Viewport fill the body.
  *
- * @param {{ bytes: Uint8Array, colorMode: 'light' | 'dark' }} props - Document bytes and host appearance.
+ * @param {{
+ *   bytes: Uint8Array,
+ *   colorMode: 'light' | 'dark',
+ *   locale: string | undefined,
+ *   onReady: (editor: unknown) => void,
+ *   onChange: (change: unknown) => void,
+ * }} props - Document bytes, host appearance/locale, and editor lifecycle callbacks.
  */
-export function DocxEditorBody({ bytes, colorMode }) {
+export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange }) {
+  const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
+  const catalog = chinese ? zhCN : en
+  const editorLocale = chinese ? 'zh-CN' : 'en-US'
+
   return (
     <>
       <style data-dsh-simple-office="docx-editor">{editorCss}</style>
       <div className="dsh-simple-office-editor-host">
-        <DocxEditor.Root
-          document={bytes}
-          fonts={EMPTY_FONTS}
-          mode="view"
-          colorMode={colorMode}
-        >
-          <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
-            <DocxEditor.Content />
-            <DocxEditor.HyperLink />
-            <DocxEditor.ContextMenu />
-          </DocxEditor.Viewport>
-          <DocxEditor.OpenFailure />
-        </DocxEditor.Root>
+        <LocaleProvider i18n={catalog}>
+          <DocxEditor.Root
+            document={bytes}
+            fonts={EMPTY_FONTS}
+            mode="edit"
+            colorMode={colorMode}
+            locale={editorLocale}
+            onReady={onReady}
+            onChange={onChange}
+          >
+            <DocxEditor.Toolbar />
+            <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
+              <DocxEditor.Content />
+              <DocxEditor.HyperLink />
+              <DocxEditor.ContextMenu />
+            </DocxEditor.Viewport>
+            <DocxEditor.OpenFailure />
+          </DocxEditor.Root>
+        </LocaleProvider>
       </div>
     </>
   )

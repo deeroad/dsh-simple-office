@@ -56,6 +56,9 @@ assert.ok(main.startsWith('window.__ModuleLoader__.load({id:"dsh-simple-office",
 assert.ok(!main.includes('chunk:"client.docx.js"'))
 assert.ok(main.includes('client.docx.js'))
 assert.ok(main.includes('require.async'))
+assert.ok(main.includes('api/simple-office/save'), 'client bundle does not call the Host save route')
+const host = await read('index.js')
+assert.ok(host.includes('/api/simple-office/save'), 'Host module does not register the save route')
 assert.ok(chunk.startsWith('window.__ModuleLoader__.load({id:"dsh-simple-office",chunk:"client.docx.js",'))
 
 const allowedHostModules = new Set([

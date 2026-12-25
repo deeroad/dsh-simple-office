@@ -1,9 +1,9 @@
 {
   "name": "dsh-simple-office",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Preview Word documents in the DeepSeek Harness right sidebar with DOCX Editor.",
+  "description": "Edit Word documents in the DeepSeek Harness right sidebar with DOCX Editor.",
   "engines": {
     "dsh": "^0.3.0-rc.4"
   },
@@ -46,10 +46,13 @@
     "build": "node scripts/build.mjs",
     "notices": "node scripts/notices.mjs",
     "check": "node scripts/check.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke-host.mjs",
+    "smoke:client": "node scripts/smoke.mjs",
+    "smoke:host": "node scripts/smoke-host.mjs"
   },
   "devDependencies": {
     "@docx-editor.dev/core": "2.46.0",
+    "@docx-editor.dev/i18n": "2.46.0",
     "@docx-editor.dev/react": "2.46.0",
     "esbuild": "0.28.2",
     "react": "19.3.1",

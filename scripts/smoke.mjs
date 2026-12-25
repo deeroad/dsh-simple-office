@@ -125,7 +125,7 @@ assert.deepEqual([...definition.binaryExtensions], ['docx'])
 assert.equal(definition.priority, 'extension')
 assert.equal(definition.loading, 'renderer')
 assert.equal(definition.wrap, false)
-assert.equal(definition.title(), 'DOCX preview')
+assert.equal(definition.title(), 'DOCX editor')
 
 assert.equal(slots.length, 1)
 assert.equal(slots[0].options.name, 'sidebar.right.tab.document')

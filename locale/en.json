@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Simple Office",
-    "description": "Preview Word (.docx) documents in the right sidebar with DOCX Editor from EigenPal. The current version is a read-only preview; editing, saving, and AI quoting come next."
+    "description": "Open, edit, and save Word (.docx) documents in the right sidebar with DOCX Editor. Unsaved edits are kept when the file changes on disk, so you can choose to reload or keep them."
   }
 }
