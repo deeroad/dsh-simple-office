@@ -1,3 +1,8 @@
 node_modules/
 .DS_Store
 *.log
+
+# Local manual-test documents
+/test*.docx
+/*-test.docx
+*.test.docx
