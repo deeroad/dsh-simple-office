@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Simple Office",
+    "description": "在右侧栏用 EigenPal 的 DOCX Editor 预览 Word（.docx）文档。当前版本为只读预览，编辑、保存与 AI 引用将在后续加入。"
+  }
+}

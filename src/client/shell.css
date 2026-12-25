@@ -1,0 +1,125 @@
+.dsh-simple-office-root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font, sans-serif);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: start;
+  /* The preview body formats plain text with pre/monospace; keep that out of the editor and our own states. */
+  white-space: normal;
+}
+
+.dsh-simple-office-root *,
+.dsh-simple-office-root *::before,
+.dsh-simple-office-root *::after {
+  box-sizing: border-box;
+}
+
+.dsh-simple-office-editor-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.dsh-simple-office-editor-host .docx-editor {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.dsh-simple-office-state {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px;
+  text-align: center;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dsh-simple-office-state-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dsh-simple-office-hint {
+  margin: 0;
+  max-width: 44ch;
+}
+
+.dsh-simple-office-detail {
+  display: block;
+  max-width: 56ch;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dsh-simple-office-retry {
+  appearance: none;
+  margin-top: 2px;
+  padding: 6px 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.dsh-simple-office-retry:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dsh-simple-office-retry:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 2px;
+}
+
+.dsh-simple-office-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--dsw-alias-border-l2);
+  border-top-color: var(--dsw-alias-label-secondary);
+  border-radius: 50%;
+  animation: dsh-simple-office-spin 800ms linear infinite;
+}
+
+@keyframes dsh-simple-office-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsh-simple-office-spinner {
+    animation-duration: 1600ms;
+  }
+}
