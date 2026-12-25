@@ -1,100 +1,59 @@
 # dsh-simple-office
 
-A DeepSeek Harness plugin that brings Office documents into the right sidebar. The first
-supported format is Word (`.docx`), opened with the open-source
-[DOCX Editor](https://github.com/eigenpal/docx-editor) by EigenPal.
+一个把 Office 文档带进 DeepSeek Harness 右侧栏的 DSH 插件。目前支持的第一种格式是 Word（`.docx`），使用 EigenPal 的开源 [DOCX Editor](https://github.com/eigenpal/docx-editor) 打开和编辑。
 
-## Current phase: DOCX editing and saving
+## 当前阶段：DOCX 编辑与保存
 
-Implemented:
+已实现：
 
-- Clicking a `.docx` deliverable, file link, or file-tree entry opens it in DSH's right
-  sidebar. The **DOCX editor** renderer is selected by default; DSH's own **Office** preview
-  remains available in the document-viewer dropdown.
-- A formatting toolbar for the editor, with Chinese or English labels following the DSH UI
-  language.
-- Explicit saving: the **Save** button or `Ctrl+S`/`Cmd+S` writes the edited document back
-  to the original file. There is no automatic save.
-- A slim status strip shows **Saved**, **Unsaved changes**, or **Saving…**. Edits made while
-  a save is still in flight stay marked as unsaved for the next save.
-- Saving goes through the plugin's authenticated Host route, which enforces the Session's
-  DSH filesystem policy and requires the file to be unchanged since it was opened or last
-  saved. If the file changed on disk, saving is refused instead of silently overwriting it.
-- If an external change arrives while there are unsaved edits, the editor stays open and a
-  bar offers **Reload (discard edits)** or **Keep my edits**. Closing or reloading the page
-  with unsaved edits shows the browser's leave warning.
-- Clear loading, unreadable-file, editor-load, editor-crash, and save-error states, with
-  retry where it can help.
+- 点击对话里的 `.docx` 交付卡片、文件链接或文件树条目，在 DSH 右侧栏打开文档。默认选中 **DOCX 编辑器** 渲染器；DSH 自带的 **Office** 预览仍保留在文档查看器下拉菜单里。
+- 编辑器带格式化工具栏，工具栏文案跟随 DSH 界面语言显示中文或英文。
+- 显式保存：点击 **保存** 按钮或按 `Ctrl+S` / `Cmd+S`，把修改写回原文件，不会自动保存。
+- 顶部细状态条显示 **已保存**、**未保存** 或 **保存中…**。保存进行中继续做的修改，仍会记为下一次保存的未保存内容。
+- 保存通过插件自己的鉴权 Host 路由完成；它遵循会话的 DSH 文件策略，并要求文件自打开或上次保存后没有被改动。如果文件已在磁盘上变化，保存会被拒绝，不会静默覆盖。
+- 有未保存修改时，如果收到外部更新，编辑器会保持打开并显示提示条，可选择 **重新加载（丢弃修改）** 或 **保留我的修改**。关闭或刷新页面时如有未保存修改，浏览器会提示确认离开。
+- 清晰的加载中、无法读取、编辑器加载失败、视图异常和保存失败状态；在能帮上忙的地方提供重试。
 
-Not implemented yet:
+尚未实现：
 
-- selecting text and using an **AI** button to add a quote plus an instruction to the
-  composer;
-- packaged or CJK fonts (the editor passes `fonts={[]}` and uses browser text measurement);
-- `.xlsx`, `.pptx`, and other Office formats;
-- tracked changes, comments, and collaboration from DOCX Editor's commercial Pro modules.
+- 选中文字后点 **AI** 按钮，把引用和修改意见加入输入框；
+- 打包字体或中日韩字体（当前传入 `fonts={[]}`，使用浏览器测量文本）；
+- `.xlsx`、`.pptx` 等其他 Office 格式；
+- DOCX Editor 商业 Pro 模块中的修订、批注和协作功能。
 
-The detailed design and roadmap are in [docs/DESIGN.md](docs/DESIGN.md).
+详细设计与路线图见 [docs/DESIGN.md](docs/DESIGN.md)。
 
-## Usage
+## 使用方法
 
-1. Enable **Simple Office** in the DSH **Plugins** page if it is installed but disabled.
-2. Open a `.docx` file from a conversation deliverable, a file link, or the file tree.
-3. Edit in the right sidebar. Use the formatting toolbar for document editing and the
-   **Save** button (or `Ctrl+S`/`Cmd+S`) to write the file back.
-4. If the bar reports **The file changed on disk**, choose **Reload (discard edits)** to
-   take the external version, or **Keep my edits** to continue from your local edits. The
-   next save after keeping edits intentionally replaces the version on disk.
-5. To view the file with DSH's built-in Office renderer, use the document-viewer dropdown
-   in the preview header. Save first: switching viewers or closing the tab unmounts the
-   editor and drops unsaved changes.
+1. 如果已安装但被禁用，先在 DSH 的 **插件** 页启用 **Simple Office**。
+2. 从对话交付卡片、文件链接或文件树打开一个 `.docx` 文件。
+3. 在右侧栏中编辑。用工具栏修改格式，用 **保存** 按钮或 `Ctrl+S` / `Cmd+S` 写回文件。
+4. 如果提示条显示 **文件已在外部修改**，选择 **重新加载（丢弃修改）** 采用外部版本，或选择 **保留我的修改** 继续基于本地修改编辑。保留修改后再次保存，会有意覆盖磁盘上的版本。
+5. 想用 DSH 自带的 Office 渲染器查看时，使用预览头部的文档查看器下拉菜单。**切换前先保存**：切换查看器或关闭标签页会卸载编辑器并丢弃未保存的修改。
 
-Buttons and status text in the save strip use the DSH theme. The DOCX Editor toolbar uses
-the DSH light/dark colour scheme and follows the DSH UI language.
+保存状态条使用 DSH 主题；DOCX Editor 工具栏跟随 DSH 的浅色/深色配色和界面语言。
 
-## Install
+## 安装
 
-The plugin is a standard DSH bundle. Install the local directory from the terminal:
+本插件是标准 DSH bundle。在终端安装本地目录：
 
 ```sh
 dsh plugin --profile web add <path-to-this-checkout>
 ```
 
-or add the directory from **Plugins** > **Add plugin**. After a local code change, run the
-build, recompose the plugin (or restart DSH), and refresh the browser page.
+也可以在 **插件** > **添加插件** 里添加该目录。本地代码改动后，重新构建并重新组合插件（或重启 DSH），然后刷新浏览器页面。
 
-## How it works
+## 工作原理
 
-- **Client entry** (`src/client/index.jsx` → `client.js`): registers the `.docx` document
-  renderer and its `sidebar.right.tab.document` body. The body reads file bytes through the
-  existing authorized `workspaceFiles.readBytes` Remote, loads the editor chunk lazily,
-  and keeps the live editor across the preview's automatic reloads while local edits are
-  unsaved.
-- **Lazy editor chunk** (`src/client/docx-editor.jsx` → `client.docx.js`): bundles DOCX
-  Editor and its stylesheet. `client.js` is small; the editor engine is only downloaded
-  when a `.docx` window actually opens. React, React DOM, and the JSX runtime come from the
-  DSH module table, not a second React copy.
-- **Rendering**: `DocxEditor.Root` composes the formatting `Toolbar`, the scrollable
-  `Viewport`/`Content`, and the open-failure dialog. The Root receives `colorMode`, the
-  locale, and editor callbacks; `editor.css` is rendered inside the plugin component and
-  removed on unmount. All plugin-owned styles use `.dsh-simple-office-*` classes and DSH
-  theme tokens.
-- **Saving**: the Host half (`index.js`) registers an owner-authenticated Connection route,
-  `POST /api/simple-office/save`. It accepts only an existing regular `.docx` file, checks
-  the live Session and its resolved sandbox policy, validates the DOCX package signature,
-  and writes the bytes with `ctx.fs.writeBytes` under a `replaceIfVersion` guard. The
-  Client sends the bytes from `editor.save()` and receives the new file version, which it
-  reports back to the preview so its automatic refresh does not mistake the save for an
-  external change.
-- **Conflicts**: the preview can rebuild its content request when the file changes. While
-  edits are unsaved or a save is in flight, that new revision is held instead of replacing
-  the editor. The user resolves it with the keep/reload choice; stale saves from another
-  device or process fail with `stale` and surface the same choice.
+- **Client 入口**（`src/client/index.jsx` → `client.js`）：注册 `.docx` 文档渲染器以及 `sidebar.right.tab.document` 的正文组件。正文通过已有的授权 `workspaceFiles.readBytes` Remote 读取文件字节，懒加载编辑器 chunk，并在有未保存修改时让当前编辑器跨过预览的自动重载继续保留。
+- **懒加载编辑器 chunk**（`src/client/docx-editor.jsx` → `client.docx.js`）：打包 DOCX Editor 及其样式。`client.js` 保持很小；只有真正打开 `.docx` 时才下载编辑器引擎。React、React DOM 和 JSX runtime 来自 DSH 模块表，不会打包第二份 React。
+- **渲染**：`DocxEditor.Root` 组合格式工具栏、可滚动的 `Viewport`/`Content` 以及打开失败对话框。Root 接收 `colorMode`、界面语言和编辑器回调；`editor.css` 在插件组件内渲染，卸载时移除。插件自己的样式全部使用 `.dsh-simple-office-*` 类名和 DSH 主题变量。
+- **保存**：Host 半部（`index.js`）注册一个要求 owner 鉴权的 Connection 路由 `POST /api/simple-office/save`。它只接受已存在的普通 `.docx` 文件，校验活跃 Session 及其解析出的沙箱策略，检查 DOCX 文件签名，然后以 `replaceIfVersion` 版本保护调用 `ctx.fs.writeBytes` 写入字节。Client 发送 `editor.save()` 得到的字节，收到新文件版本后回报给预览，避免自动刷新把本次保存误认为外部变化。
+- **冲突**：文件变化时预览可能重建内容请求。只要存在未保存修改或保存正在进行，新的 revision 会被记下而不是替换编辑器；用户通过「保留/重新加载」提示条决定。过期保存会返回 `stale`，并进入同一提示条。
 
-## Development
+## 开发
 
-Requirements: Node.js 22 or newer and npm. Install dependencies and build the two Client
-bundles:
+需要 Node.js 22 或更高版本以及 npm。安装依赖并构建两个 Client bundle：
 
 ```sh
 npm install
@@ -104,21 +63,14 @@ npm run check
 npm run smoke
 ```
 
-`client.js` and `client.docx.js` are generated build artifacts at the repository root and are
-committed so the directory can be loaded directly by DSH. Do not edit them by hand. Commit
-each working change set.
+`client.js` 和 `client.docx.js` 是仓库根目录下的生成产物，已提交到 git，因此该目录可以直接加载到 DSH。不要手工编辑它们；每完成一组可工作的改动就提交。
 
-`npm run check` validates the manifest, locale files, icon, bundle syntax, and loader
-registration. `npm run smoke` runs two checks:
+`npm run check` 校验包清单、本地化文件、图标、bundle 语法和模块加载器注册格式。`npm run smoke` 运行两项检查：
 
-- the Client entry is executed in a Node VM with a fake module loader; registration,
-  dictionaries, and the lazy chunk's module evaluation (with fake host modules) are checked;
-- the Host save route is exercised with a fake filesystem and policy for success, stale
-  version, read-only denial, invalid paths, missing sessions, and invalid DOCX bytes. It
-  does not touch real workspace files.
+- 在 Node VM 里以假模块加载器执行 Client 入口，检查注册、字典以及懒加载 chunk 的模块求值（用假宿主模块）；
+- 用假文件系统和策略调用 Host 保存路由，覆盖成功写入、`stale`、只读拒绝、非法路径、目录目标、缺失 Session 和无效 DOCX 字节。不会触碰真实工作区文件。
 
-On this device the workspace is on `/sdcard`, which is mounted without execute permission.
-npm cannot run the native esbuild binary from `node_modules`:
+在这台设备上，工作区位于 `/sdcard`，挂载时禁止执行，npm 无法运行 `node_modules` 里的原生 esbuild 二进制：
 
 ```sh
 npm install --no-bin-links --ignore-scripts
@@ -128,36 +80,17 @@ ESBUILD_BINARY_PATH=~/.cache/dsh-simple-office-build/esbuild npm run build
 ESBUILD_BINARY_PATH=~/.cache/dsh-simple-office-build/esbuild npm run notices
 ```
 
-Keep the executable copy on an exec-capable filesystem (for example under `$HOME`) and point
-`ESBUILD_BINARY_PATH` at it. On a normal filesystem, plain `npm install` and `npm run build`
-work without this workaround. Run `npm run notices` after changing a DOCX Editor dependency
-to refresh the bundled-package list and license texts.
+把可执行副本放在允许执行的路径（例如 `$HOME` 下），并用 `ESBUILD_BINARY_PATH` 指向它。在普通文件系统上，直接 `npm install` 和 `npm run build` 即可，不需要这个变通。改动 DOCX Editor 依赖后运行 `npm run notices`，刷新打包依赖清单和许可文本。
 
-## Known limitations
+## 已知限制
 
-- Only `.docx` is supported for editing. DOCX Editor's Pro features (tracked changes,
-  comments, collaboration, automation API) are not included.
-- The editor passes an empty font list on purpose. Without font bytes, line and page breaks
-  can differ from Word or LibreOffice, and Chinese/Japanese/Korean text relies on browser
-  fallback fonts. Packaged fonts and a CJK font source are planned with an asset-serving
-  path.
-- The upstream HarfBuzz WASM module uses top-level await and cannot execute directly inside a
-  synchronous DSH Client module factory. Ordinary documents skip shaping under `fonts={[]}`,
-  so its module is replaced with a small stub; a document carrying embedded fonts reaches the
-  stub and falls back to browser measurement. Integrating packaged fonts will also need a
-  real asynchronous shaping path.
-- Saving overwrites the original file without keeping a `.bak` copy. If you need a fallback,
-  copy the file before large edits. The save route requires write permission under the
-  Session's resolved DSH filesystem policy.
-- Closing or reloading the page warns about unsaved edits, but switching the document
-  viewer or closing the sidebar tab still unmounts the editor without a prompt. Save before
-  doing either.
-- DSH's **Office** viewer remains the better choice for a faithful read-only rendering of
-  complex layouts.
+- 仅支持编辑 `.docx`。不包含 DOCX Editor Pro 的修订、批注、协作和自动化 API。
+- 编辑器有意传入空字体列表。没有字体字节时，换行和分页可能与 Word 或 LibreOffice 不同，中日韩文字依赖浏览器字体回退。打包字体和 CJK 字体源计划配合静态资源服务后续加入。
+- 上游 HarfBuzz WASM 模块带顶层 await，不能直接在同步的 DSH Client 模块工厂里运行。普通文档在 `fonts={[]}` 下不进行 shaping，因此该模块被替换为一个小 stub；带嵌入字体的文档会走到 stub 并回退到浏览器测量。集成打包字体时还需要真正的异步 shaping 路径。
+- 保存会覆盖原文件，不保留 `.bak` 备份。大改前如需退路，请先自行复制文件。保存路由要求 Session 当前解析出的 DSH 文件策略允许写入。
+- 关闭或刷新页面时会提示未保存修改，但切换文档查看器或关闭右侧栏标签仍会卸载编辑器且不弹提示。做这两件事前请先保存。
+- DSH 的 **Office** 查看器仍是用高保真只读方式查看复杂排版的更好选择。
 
-## Third-party software
+## 第三方软件
 
-DOCX Editor is developed by EigenPal. The `@docx-editor.dev/core`, `@docx-editor.dev/react`,
-and `@docx-editor.dev/i18n` packages are Apache-2.0; the Pro packages are not used. See
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the `licenses/` directory for license
-texts and notices.
+DOCX Editor 由 EigenPal 开发。`@docx-editor.dev/core`、`@docx-editor.dev/react` 和 `@docx-editor.dev/i18n` 使用 Apache-2.0，未使用 Pro 包。许可文本和声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 以及 `licenses/` 目录。
