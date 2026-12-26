@@ -61,7 +61,10 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             onReady={onReady}
             onChange={onChange}
           >
-            <DocxEditor.Toolbar />
+            <DocxEditor.Toolbar>
+              {/* The sidebar is always an editing surface; hide the edit/suggest/view pill. */}
+              <DocxEditor.Toolbar.EditingMode hidden />
+            </DocxEditor.Toolbar>
             <SelectionWatcher onSelectionChange={onSelectionChange} />
             <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
               <DocxEditor.Content />
