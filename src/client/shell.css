@@ -843,3 +843,48 @@
   padding: 0 4px;
   font-variant-numeric: tabular-nums;
 }
+
+/* Top-right icon actions: refresh + save. */
+.dsh-simple-office-bar-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.dsh-simple-office-icon-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.dsh-simple-office-icon-button.is-save {
+  color: var(--dsw-alias-brand-primary);
+}
+
+@media (hover: hover) {
+  .dsh-simple-office-icon-button:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.dsh-simple-office-icon-button:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 1px;
+}
+
+.dsh-simple-office-icon-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
