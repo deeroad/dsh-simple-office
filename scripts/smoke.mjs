@@ -123,6 +123,10 @@ assert.equal(dictionaries[0].dicts.zh['ai.dialogTitle'], 'AI编辑')
 assert.equal(dictionaries[0].dicts.zh['ai.sendNow'], '立即发送')
 assert.equal(dictionaries[0].dicts.zh['ai.confirm'], '加入输入框')
 assert.equal(dictionaries[0].dicts.en['ai.sendNow'], 'Send now')
+assert.equal(dictionaries[0].dicts.zh['ai.applyFileLabel'], '是否应用文件')
+assert.equal(dictionaries[0].dicts.zh['ai.yes'], '是')
+assert.equal(dictionaries[0].dicts.zh['ai.no'], '否')
+assert.equal(dictionaries[0].dicts.zh['ai.confirmHint'], undefined)
 assert.equal(boundNamespace, 'simpleOffice')
 
 assert.equal(definitions.length, 1)
@@ -207,6 +211,14 @@ const payload = (overrides = {}) => ({
   assert.deepEqual(fixture.calls[1], ['quote', '预览检查', quoteSummary])
   assert.deepEqual(fixture.calls[2], ['text', '\n修改意见：把这段改成一句对账的古诗'])
   assert.equal(fixture.draft(), '[来源文件：a.docx]\n预览检查\n修改意见：把这段改成一句对账的古诗')
+}
+{
+  // With the file reference turned off (source omitted), only the quote and
+  // instruction are written.
+  const fixture = buildActions('')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ source: '' })), true)
+  assert.deepEqual(fixture.calls.map(call => call[0]), ['quote', 'text'])
+  assert.equal(fixture.draft(), '预览检查\n修改意见：把这段改成一句对账的古诗')
 }
 {
   const fixture = buildActions('existing draft')

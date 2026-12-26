@@ -19,6 +19,26 @@ const DOCX_CHUNK = './client.docx.js'
 const FILE_PREFIX = 'dsh-resource://file/'
 const SAVE_ROUTE = 'api/simple-office/save'
 const AI_QUOTE_LIMIT = 8000
+const APPLY_FILE_STORAGE_KEY = 'dsh-simple-office:ai-apply-file'
+
+function readApplyFilePreference() {
+  try {
+    if (typeof localStorage === 'undefined') return true
+    return localStorage.getItem(APPLY_FILE_STORAGE_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+function writeApplyFilePreference(value) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(APPLY_FILE_STORAGE_KEY, value ? 'true' : 'false')
+    }
+  } catch {
+    // Storage can be unavailable in private or restricted webviews.
+  }
+}
 
 export const inject = [
   'slots',
@@ -72,6 +92,7 @@ function createAiStore() {
   let snapshot = { selection: null, actionsRevision: 0 }
   const listeners = new Set()
   const actionSets = new Map()
+  const drafts = new Map()
   const emit = () => {
     for (const listener of [...listeners]) listener()
   }
@@ -111,6 +132,16 @@ function createAiStore() {
       emit()
     },
     actionsFor(sessionId) { return actionSets.get(sessionId) },
+    setDraft(sessionId, value) {
+      if (!sessionId) return
+      drafts.set(sessionId, String(value ?? ''))
+    },
+    clearDraft(sessionId, value) {
+      if (!sessionId) return
+      if (drafts.get(sessionId) !== value) return
+      drafts.delete(sessionId)
+    },
+    draftFor(sessionId) { return drafts.get(sessionId) ?? '' },
   }
 }
 
@@ -861,11 +892,17 @@ export function apply(ctx) {
   function ComposerActionsBridge(props) {
     const sessionId = props.sessionId
     const inputActions = props.inputActions
+    const draft = props.useInput(state => state.draft)
     React.useEffect(() => {
       if (!sessionId || !inputActions) return undefined
       ai.setActions(sessionId, inputActions)
       return () => { ai.clearActions(sessionId, inputActions) }
     }, [sessionId, inputActions])
+    React.useEffect(() => {
+      if (!sessionId) return undefined
+      ai.setDraft(sessionId, draft)
+      return () => { ai.clearDraft(sessionId, draft) }
+    }, [sessionId, draft])
     return null
   }
 
@@ -882,12 +919,15 @@ export function apply(ctx) {
     const [dialog, setDialog] = React.useState(null)
     const [instruction, setInstruction] = React.useState('')
     const [dialogError, setDialogError] = React.useState('')
+    const [applyFile, setApplyFile] = React.useState(readApplyFilePreference)
     const layerRef = React.useRef(null)
     const textareaRef = React.useRef(null)
     const previousFocusRef = React.useRef(null)
     const restoreFocusRef = React.useRef(false)
     const titleId = React.useId()
     const textareaId = React.useId()
+    const applyFileLabelId = React.useId()
+    const applyFileGroupName = React.useId()
 
     const selection = snapshot.selection
     const actions = selection === null ? undefined : ai.actionsFor(selection.sessionId)
@@ -936,6 +976,12 @@ export function apply(ctx) {
       const note = instruction.trim()
       if (note === '') return
       const source = dialog.filePath || dialog.fileName || 'document.docx'
+      // The file reference is at most one line per message. Once any
+      // source line is already in the composer draft, later additions omit it.
+      const sourceMarkers = ['[来源文件：', '[Source file: ', `[${t('ai.sourceFile')}`]
+      const draft = ai.draftFor(dialog.sessionId)
+      const alreadyReferenced = sourceMarkers.some(marker => draft.includes(marker))
+      const includeSource = applyFile && !alreadyReferenced
       const preview = dialog.text.length > 160 ? `${dialog.text.slice(0, 160)}…` : dialog.text
       const summary = {
         label: t('ai.quoteLabel'),
@@ -944,7 +990,7 @@ export function apply(ctx) {
         body: preview,
       }
       const inserted = appendQuoteToComposer(composerActions, {
-        source: `${t('ai.sourceFile')}${source}`,
+        source: includeSource ? `${t('ai.sourceFile')}${source}` : '',
         text: dialog.text,
         summary,
         instruction: note,
@@ -1022,7 +1068,6 @@ export function apply(ctx) {
           className="dsh-simple-office-ai-button"
           style={{ left: `${left}px`, top: `${top}px` }}
           aria-label={t('ai.buttonAria')}
-          title={t('ai.buttonAria')}
           aria-haspopup="dialog"
           onPointerDown={(event) => { if (event.pointerType === 'mouse') event.preventDefault() }}
           onMouseDown={(event) => { event.preventDefault() }}
@@ -1113,7 +1158,39 @@ export function apply(ctx) {
               <p className="dsh-simple-office-ai-error" role="alert">{dialogError}</p>
             ) : null}
             <div className="dsh-simple-office-ai-footer">
-              <p className="dsh-simple-office-ai-hint">{t('ai.confirmHint')}</p>
+              <div
+                className="dsh-simple-office-ai-apply-file"
+                role="radiogroup"
+                aria-labelledby={applyFileLabelId}
+              >
+                <span id={applyFileLabelId} className="dsh-simple-office-ai-apply-label">
+                  {t('ai.applyFileLabel')}
+                </span>
+                <label className="dsh-simple-office-ai-radio">
+                  <input
+                    type="radio"
+                    name={applyFileGroupName}
+                    checked={applyFile}
+                    onChange={() => {
+                      setApplyFile(true)
+                      writeApplyFilePreference(true)
+                    }}
+                  />
+                  <span>{t('ai.yes')}</span>
+                </label>
+                <label className="dsh-simple-office-ai-radio">
+                  <input
+                    type="radio"
+                    name={applyFileGroupName}
+                    checked={!applyFile}
+                    onChange={() => {
+                      setApplyFile(false)
+                      writeApplyFilePreference(false)
+                    }}
+                  />
+                  <span>{t('ai.no')}</span>
+                </label>
+              </div>
               <div className="dsh-simple-office-ai-actions">
                 <button
                   type="button"

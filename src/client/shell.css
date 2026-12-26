@@ -452,8 +452,36 @@
   margin-top: 2px;
 }
 
-.dsh-simple-office-ai-footer .dsh-simple-office-ai-hint {
+.dsh-simple-office-ai-apply-file {
   flex: 1 1 160px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dsh-simple-office-ai-apply-label {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.dsh-simple-office-ai-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dsh-simple-office-ai-radio input {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--dsw-alias-brand-primary);
 }
 
 .dsh-simple-office-ai-actions {

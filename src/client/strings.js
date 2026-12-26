@@ -43,8 +43,10 @@ export const zh = {
   'ai.confirm': '加入输入框',
   'ai.sendNow': '立即发送',
   'ai.cancel': '取消',
-  'ai.confirmHint': '加入输入框不会发送；立即发送会提交当前输入框的全部内容。',
   'ai.quoteLabel': '引用',
+  'ai.applyFileLabel': '是否应用文件',
+  'ai.yes': '是',
+  'ai.no': '否',
   'ai.composerUnavailable': '当前会话的输入框尚未准备好，请稍后再试。',
   'ai.insertFailed': '没能把引用加入输入框，请重试。',
 }
@@ -93,8 +95,10 @@ export const en = {
   'ai.confirm': 'Add to message',
   'ai.sendNow': 'Send now',
   'ai.cancel': 'Cancel',
-  'ai.confirmHint': 'Add to message only fills the input; Send now submits everything in the input.',
   'ai.quoteLabel': 'Quote',
+  'ai.applyFileLabel': 'Include file reference',
+  'ai.yes': 'Yes',
+  'ai.no': 'No',
   'ai.composerUnavailable': "This session's input box isn't ready yet. Try again in a moment.",
   'ai.insertFailed': "Couldn't add the quote to the input box. Try again.",
 }
