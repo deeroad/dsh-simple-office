@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var module={exports:{}};var exports=module.exports;var Ce=Object.create;var X=Object.defineProperty;var Te=Object.getOwnPropertyDescriptor;var Ee=Object.getOwnPropertyNames;var Se=Object.getPrototypeOf,De=Object.prototype.hasOwnProperty;var Fe=(e,s)=>{for(var a in s)X(e,a,{get:s[a],enumerable:!0})},se=(e,s,a,p)=>{if(s&&typeof s=="object"||typeof s=="function")for(let u of Ee(s))!De.call(e,u)&&u!==a&&X(e,u,{get:()=>s[u],enumerable:!(p=Te(s,u))||p.enumerable});return e};var Ne=(e,s,a)=>(a=e!=null?Ce(Se(e)):{},se(s||!e||!e.__esModule?X(a,"default",{value:e,enumerable:!0}):a,e)),Ae=e=>se(X({},"__esModule",{value:!0}),e);var Ue={};Fe(Ue,{apply:()=>Be,inject:()=>Me,parseSessionFileAddress:()=>$});module.exports=Ae(Ue);var r=Ne(require("react"),1);var ne=`.dsh-simple-office-root {
+window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var module={exports:{}};var exports=module.exports;var ze=Object.create;var se=Object.defineProperty;var He=Object.getOwnPropertyDescriptor;var qe=Object.getOwnPropertyNames;var Me=Object.getPrototypeOf,Pe=Object.prototype.hasOwnProperty;var Be=(e,a)=>{for(var d in a)se(e,d,{get:a[d],enumerable:!0})},ye=(e,a,d,p)=>{if(a&&typeof a=="object"||typeof a=="function")for(let o of qe(a))!Pe.call(e,o)&&o!==d&&se(e,o,{get:()=>a[o],enumerable:!(p=He(a,o))||p.enumerable});return e};var Ue=(e,a,d)=>(d=e!=null?ze(Me(e)):{},ye(a||!e||!e.__esModule?se(d,"default",{value:e,enumerable:!0}):d,e)),$e=e=>ye(se({},"__esModule",{value:!0}),e);var Ye={};Be(Ye,{appendQuoteToComposer:()=>Se,apply:()=>_e,inject:()=>Qe,parseSessionFileAddress:()=>oe});module.exports=$e(Ye);var r=Ue(require("react"),1);var me=`.dsh-simple-office-root {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -227,6 +227,236 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
     animation-duration: 1600ms;
   }
 }
-`;var J={"renderer.title":"DOCX 编辑器","docx.loading":"正在打开文档…","docx.loadingEditor":"正在加载编辑器…","docx.readFailedTitle":"无法读取文档","docx.readFailedHint":"请检查文件是否仍然存在且可读取，然后重试。","docx.editorFailedTitle":"无法加载文档编辑器","docx.editorFailedHint":"文档内容已读取，但编辑器模块加载失败。请重试或刷新页面。","docx.badAddressTitle":"无法打开这个文档","docx.badAddressHint":"当前标签页没有指向本会话中的文件。","docx.badAddress":"无法识别当前会话中的文档地址。","docx.crashedTitle":"文档视图出现异常","docx.crashedHint":"请尝试重新加载文档；如果持续失败，文件可能包含暂不支持的格式。","docx.retry":"重试","docx.save":"保存","docx.saving":"保存中…","docx.saved":"已保存","docx.unsaved":"未保存","docx.saveDenied":"当前会话没有写入这个文件的权限。","docx.fileMissing":"文件已不存在，无法保存。","docx.saveFailed":"保存失败，请重试。","docx.editorNotReady":"编辑器尚未准备好，请稍后再试。","docx.versionUnavailable":"无法获取当前文件版本，请重新打开文档后再试。","docx.externalChangeTitle":"文件已在外部修改","docx.externalChangeHint":"你还有未保存的修改。重新加载会丢弃这些修改；保留我的修改后，下次保存会覆盖磁盘上的版本。","docx.reloadDiscard":"重新加载（丢弃修改）","docx.keepMine":"保留我的修改","docx.conflictBusy":"正在处理…"},Q={"renderer.title":"DOCX editor","docx.loading":"Opening document…","docx.loadingEditor":"Loading the editor…","docx.readFailedTitle":"Couldn't read the document","docx.readFailedHint":"Check that the file still exists and is readable, then try again.","docx.editorFailedTitle":"Couldn't load the document editor","docx.editorFailedHint":"The document was read, but the editor module failed to load. Try again or refresh the page.","docx.badAddressTitle":"Can't open this document","docx.badAddressHint":"This tab doesn't point to a file in the current session.","docx.badAddress":"This document address isn't a file in the current session.","docx.crashedTitle":"The document view stopped","docx.crashedHint":"Try reloading the document. If it keeps failing, the file may use content that is not supported yet.","docx.retry":"Retry","docx.save":"Save","docx.saving":"Saving…","docx.saved":"Saved","docx.unsaved":"Unsaved changes","docx.saveDenied":"This session can't write to this file.","docx.fileMissing":"The file no longer exists, so it could not be saved.","docx.saveFailed":"Couldn't save. Try again.","docx.editorNotReady":"The editor is not ready yet. Try again in a moment.","docx.versionUnavailable":"The current file version is unavailable. Reopen the document and try again.","docx.externalChangeTitle":"The file changed on disk","docx.externalChangeHint":"You still have unsaved edits. Reloading discards them; keeping your edits means the next save overwrites the version on disk.","docx.reloadDiscard":"Reload (discard edits)","docx.keepMine":"Keep my edits","docx.conflictBusy":"Working…"};var i=require("react/jsx-runtime"),Z="simpleOffice",ae="dsh-simple-office/docx",Ie="./client.docx.js",de="dsh-resource://file/",Le="api/simple-office/save",Me=["slots","locale","documentPreviews","remote","remote.workspaceFiles","theme"],U;function ze(){if(U!==void 0)return U;let e=Promise.resolve().then(()=>require.async(Ie)).catch(s=>{throw U===e&&(U=void 0),s});return U=e,e}function $(e){try{if(typeof e!="string"||!e.startsWith(de))return null;let s=e.search(/[?#]/),a=e.slice(de.length,s===-1?void 0:s).split("/");if(a[0]!=="session")return null;let[p,...u]=a.slice(1);return!p||u.length===0?null:{sessionId:decodeURIComponent(p),path:u.map(decodeURIComponent).join("/")}}catch{return null}}function q(e){return e instanceof Error?e.message:typeof e=="string"?e:e&&typeof e.message=="string"?e.message:""}var te=class extends r.Component{constructor(s){super(s),this.state={error:null}}static getDerivedStateFromError(s){return{error:s}}componentDidCatch(s){console.error("[dsh-simple-office] DOCX view crashed",s)}render(){return this.state.error!==null?this.props.fallback(this.state.error):this.props.children}};function le({label:e}){return(0,i.jsxs)("div",{className:"dsh-simple-office-state",role:"status","aria-live":"polite",children:[(0,i.jsx)("span",{className:"dsh-simple-office-spinner","aria-hidden":"true"}),(0,i.jsx)("span",{children:e})]})}function ee({title:e,hint:s,detail:a,actionLabel:p,onAction:u}){return(0,i.jsxs)("div",{className:"dsh-simple-office-state",role:"alert",children:[(0,i.jsx)("div",{className:"dsh-simple-office-state-title",children:e}),s?(0,i.jsx)("p",{className:"dsh-simple-office-hint",children:s}):null,a?(0,i.jsx)("code",{className:"dsh-simple-office-detail",children:a}):null,u&&p?(0,i.jsx)("button",{type:"button",className:"dsh-simple-office-button outline",onClick:u,children:p}):null]})}function Be(e){e.effect(()=>e.locale.register(Z,{zh:J,en:Q}),"dsh-simple-office: dictionaries");let s=e.locale.bind(Z);e.effect(()=>e.documentPreviews.register({id:ae,extensions:["docx"],binaryExtensions:["docx"],priority:"extension",title:()=>s("renderer.title"),loading:"renderer",wrap:!1}),"dsh-simple-office: docx preview definition");let a={subscribe:S=>e.on("theme/change",()=>{S()}),get:()=>e.theme.getTheme().active.colorScheme==="dark"?"dark":"light"},p={subscribe:S=>e.on("locale/change",()=>{S()}),get:()=>e.locale.getLocale().active};function u(S){let{resourceAddress:b,content:H,t:_}=S,x=S.useTabInfo().tab.signal,ce=r.useSyncExternalStore(a.subscribe,a.get,a.get),fe=r.useSyncExternalStore(p.subscribe,p.get,p.get),o=r.useMemo(()=>typeof _=="function"?_:t=>(e.locale.getLocale().active.toLowerCase().startsWith("zh")?J:Q)[t]??t,[_]),R=H&&H.kind==="renderer"?H:null,ue=R===null?-1:R.revision,pe=H?H.kind:"none",[y,D]=r.useState({phase:"loading",bytes:null,error:"",problem:""}),re=r.useRef(y);re.current=y;let[k,P]=r.useState({phase:"loading",Component:null,error:"",retryable:!1}),[he,me]=r.useState(0),[I,j]=r.useState(!1),C=r.useRef(!1),[F,W]=r.useState(!1),T=r.useRef(!1),[oe,d]=r.useState(""),[Y,L]=r.useState(!1),[M,K]=r.useState(!1),w=r.useRef(!1);w.current=M;let l=r.useRef(R);l.current=R;let g=r.useRef(null),E=r.useRef(null),N=r.useRef(void 0),z=r.useRef(null);r.useEffect(()=>{let t=!0;return P({phase:"loading",Component:null,error:"",retryable:!1}),ze().then(n=>{if(!t)return;let h=n&&n.DocxEditorBody;if(typeof h!="function"){P({phase:"error",Component:null,retryable:!1,error:"client.docx.js did not export DocxEditorBody"});return}P({phase:"ready",Component:h,error:"",retryable:!1})},n=>{t&&P({phase:"error",Component:null,error:q(n),retryable:!0})}),()=>{t=!1}},[he]),r.useEffect(()=>{if(R===null)return;let t=z.current===b;if(re.current.phase==="ready"&&t){if(T.current){g.current=R;return}if(C.current){g.current=R,L(!0);return}}let n=!0,h=new AbortController,v=()=>{h.abort()};x.aborted?v():x.addEventListener("abort",v,{once:!0}),C.current=!1,T.current=!1,w.current=!1,g.current=null,E.current=null,N.current=void 0,j(!1),W(!1),L(!1),d(""),K(!1),D({phase:"loading",bytes:null,error:"",problem:""});let m=$(b);return m===null?(l.current&&l.current.failed(),z.current=b,D({phase:"error",bytes:null,error:"",problem:"address"})):e.remote.workspaceFiles.readBytes(m.sessionId,m.path,{},h.signal).then(c=>{!n||h.signal.aborted||(c.ok?(N.current=c.value.version,z.current=b,g.current=null,l.current&&l.current.loaded(c.value.version),D({phase:"ready",bytes:c.value.data,error:"",problem:""})):(l.current&&l.current.failed(),z.current=b,D({phase:"error",bytes:null,error:q(c.error&&c.error.message),problem:"read"})))},c=>{!n||h.signal.aborted||(l.current&&l.current.failed(),z.current=b,D({phase:"error",bytes:null,error:q(c),problem:"read"}))}),()=>{n=!1,h.abort(),x.removeEventListener("abort",v)}},[pe,ue,b,x]),r.useEffect(()=>{if(!I||typeof window>"u")return;let t=n=>{n.preventDefault(),n.returnValue=""};return window.addEventListener("beforeunload",t),()=>window.removeEventListener("beforeunload",t)},[I]);let be=r.useCallback(t=>{E.current=t},[]),xe=r.useCallback(t=>{t&&t.source||(C.current||(C.current=!0,j(!0)),d(""))},[]),G=()=>{T.current||w.current||(C.current=!1,E.current=null,N.current=void 0,g.current=null,j(!1),L(!1),d(""),D({phase:"loading",bytes:null,error:"",problem:""}),l.current&&l.current.reload())},ge=()=>{if(T.current||w.current)return;let t=$(b);if(t===null){d(o("docx.badAddress"));return}w.current=!0,K(!0),e.remote.workspaceFiles.stat(t.sessionId,t.path,x).then(n=>{if(!x.aborted){if(w.current=!1,K(!1),!n.ok){console.error("[dsh-simple-office] could not read the external file version",n.error),d(o("docx.versionUnavailable"));return}N.current=n.value.version,g.current=null,l.current&&l.current.loaded(n.value.version),L(!1),d("")}},n=>{x.aborted||(w.current=!1,K(!1),console.error("[dsh-simple-office] could not read the external file version",n),d(o("docx.versionUnavailable")))})};async function ie(){if(!C.current||T.current||w.current||Y)return;let t=E.current,n=$(b),h=N.current;if(!t||typeof t.save!="function"){d(o("docx.editorNotReady"));return}if(n===null){d(o("docx.badAddress"));return}if(typeof h!="string"||h===""){d(o("docx.versionUnavailable"));return}let v=null;try{v=typeof t.getDocumentHandle=="function"?t.getDocumentHandle():null}catch{v=null}T.current=!0,W(!0),d("");let m="";try{let c=await t.save();if(!(c instanceof ArrayBuffer)||c.byteLength===0)throw new Error("the editor returned no DOCX bytes");let Re=new URLSearchParams({sessionId:n.sessionId,path:n.path,expectedVersion:h}),O=await fetch(`${Le}?${Re.toString()}`,{method:"POST",headers:{"content-type":"application/octet-stream"},body:c,signal:x}),f=null;try{f=await O.json()}catch{f=null}if(!O.ok||!f||f.ok!==!0){if(m=f&&typeof f.code=="string"?f.code:"",m!=="stale")if(m==="sandbox"||m==="permission")d(o("docx.saveDenied"));else if(m==="not-found")d(o("docx.fileMissing"));else{let ke=f&&typeof f.message=="string"&&f.message!==""?f.message:`HTTP ${O.status}`;d(`${o("docx.saveFailed")} (${ke})`)}console.error("[dsh-simple-office] save failed",{status:O.status,code:m,message:f&&f.message});return}let V=f.version;if(typeof V!="string"||V==="")throw new Error("the save response did not include a new file version");N.current=V,g.current=null,l.current&&l.current.loaded(V);let B=null;try{B=E.current&&typeof E.current.getDocumentHandle=="function"?E.current.getDocumentHandle():null}catch{B=null}v!==null&&B!==null&&v.loadId===B.loadId&&v.revision===B.revision&&(C.current=!1,j(!1)),d("")}catch(c){if(x.aborted)return;m===""&&(console.error("[dsh-simple-office] save request failed",c),d(o("docx.saveFailed")))}finally{T.current=!1,x.aborted||(W(!1),(m==="stale"||g.current!==null)&&(g.current=null,L(!0)))}}let ve=t=>{!(t.ctrlKey||t.metaKey)||t.altKey||t.shiftKey||t.key.toLowerCase()==="s"&&(t.preventDefault(),t.stopPropagation(),ie())},A;if(y.phase==="error"){let t=y.problem==="address";A=(0,i.jsx)(ee,{title:o(t?"docx.badAddressTitle":"docx.readFailedTitle"),hint:o(t?"docx.badAddressHint":"docx.readFailedHint"),detail:y.error,actionLabel:t?void 0:o("docx.retry"),onAction:t?void 0:G})}else if(y.phase==="loading")A=(0,i.jsx)(le,{label:o("docx.loading")});else if(k.phase==="error")A=(0,i.jsx)(ee,{title:o("docx.editorFailedTitle"),hint:o("docx.editorFailedHint"),detail:k.error,actionLabel:k.retryable?o("docx.retry"):void 0,onAction:k.retryable?()=>{me(t=>t+1)}:void 0});else if(k.phase==="loading")A=(0,i.jsx)(le,{label:o("docx.loadingEditor")});else{let t=k.Component;A=(0,i.jsx)(te,{fallback:n=>(0,i.jsx)(ee,{title:o("docx.crashedTitle"),hint:o("docx.crashedHint"),detail:q(n),actionLabel:o("docx.retry"),onAction:G}),children:(0,i.jsx)(t,{bytes:y.bytes,colorMode:ce,locale:fe,onReady:be,onChange:xe})},b)}let ye=y.phase==="ready"&&k.phase==="ready",we=!I||F||M||Y;return(0,i.jsxs)("div",{className:"dsh-simple-office-root",onKeyDownCapture:ve,children:[(0,i.jsx)("style",{"data-dsh-simple-office":"shell",children:ne}),ye?(0,i.jsxs)("div",{className:"dsh-simple-office-bar",children:[(0,i.jsxs)("div",{className:"dsh-simple-office-status",children:[(0,i.jsx)("span",{className:"dsh-simple-office-dot","data-dirty":I?"true":void 0,"data-saving":F?"true":void 0,"aria-hidden":"true"}),(0,i.jsx)("span",{children:o(F?"docx.saving":I?"docx.unsaved":"docx.saved")})]}),(0,i.jsx)("button",{type:"button",className:"dsh-simple-office-button primary",onClick:()=>{ie()},disabled:we,"aria-keyshortcuts":"Control+S Meta+S",children:o(F?"docx.saving":"docx.save")})]}):null,Y?(0,i.jsxs)("div",{className:"dsh-simple-office-conflict",role:"alert",children:[(0,i.jsx)("div",{className:"dsh-simple-office-conflict-title",children:o("docx.externalChangeTitle")}),(0,i.jsx)("p",{className:"dsh-simple-office-conflict-hint",children:o("docx.externalChangeHint")}),(0,i.jsxs)("div",{className:"dsh-simple-office-conflict-actions",children:[(0,i.jsx)("button",{type:"button",className:"dsh-simple-office-button outline",onClick:G,disabled:F||M,children:o("docx.reloadDiscard")}),(0,i.jsx)("button",{type:"button",className:"dsh-simple-office-button primary",onClick:ge,disabled:F||M,children:o(M?"docx.conflictBusy":"docx.keepMine")})]})]}):null,oe?(0,i.jsx)("div",{className:"dsh-simple-office-save-error",role:"alert",children:oe}):null,A]})}e.effect(()=>e.slots.inject("sidebar.right.tab.document",()=>e.slots.register({name:"sidebar.right.tab.document",key:ae,locale:Z},u)),"dsh-simple-office: docx preview body")}
+
+/* Floating AI trigger and its quote dialog. The trigger is a direct child of
+   the shell overlay layer; the dialog is rendered through the document portal. */
+
+.dsh-simple-office-ai-button {
+  pointer-events: auto;
+  position: fixed;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+  box-shadow: var(--dsw-elevation-prominent, 0 4px 12px rgba(0, 0, 0, 0.18));
+  font-family: var(--dsw-font, sans-serif);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) {
+  .dsh-simple-office-ai-button:hover {
+    background: var(--dsw-alias-button-primary-hover);
+  }
+}
+
+.dsh-simple-office-ai-button:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 2px;
+}
+
+.dsh-simple-office-ai-layer {
+  pointer-events: auto;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, var(--dsh-frame-overlay-top, 24px)) 24px;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font, sans-serif);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: start;
+  white-space: normal;
+}
+
+.dsh-simple-office-ai-mask {
+  position: absolute;
+  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  background: var(--dsw-alias-bg-mask-1);
+  backdrop-filter: var(--dsw-mask-blur, blur(4px));
+}
+
+.dsh-simple-office-ai-dialog {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(460px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 20px 20px 16px;
+  border-radius: var(--dsw-radius-panel, 16px);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-prominent);
+}
+
+.dsh-simple-office-ai-dialog *,
+.dsh-simple-office-ai-dialog *::before,
+.dsh-simple-office-ai-dialog *::after {
+  box-sizing: border-box;
+}
+
+.dsh-simple-office-ai-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dsh-simple-office-ai-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.dsh-simple-office-ai-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .dsh-simple-office-ai-close:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.dsh-simple-office-ai-close:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 2px;
+}
+
+.dsh-simple-office-ai-source,
+.dsh-simple-office-ai-meta {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dsh-simple-office-ai-quote {
+  margin: 0;
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font, sans-serif);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dsh-simple-office-ai-label {
+  display: block;
+  margin: 2px 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dsh-simple-office-ai-textarea {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  max-height: 40vh;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  resize: vertical;
+}
+
+.dsh-simple-office-ai-textarea::placeholder {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dsh-simple-office-ai-textarea:focus-visible {
+  outline: 2px solid var(--dsw-alias-border-selected);
+  outline-offset: 1px;
+}
+
+.dsh-simple-office-ai-error {
+  margin: 0;
+  color: var(--dsw-alias-label-error);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.dsh-simple-office-ai-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.dsh-simple-office-ai-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 2px;
+}
+
+.dsh-simple-office-ai-footer .dsh-simple-office-ai-hint {
+  flex: 1 1 160px;
+}
+
+.dsh-simple-office-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+`;var le={"renderer.title":"DOCX 编辑器","docx.loading":"正在打开文档…","docx.loadingEditor":"正在加载编辑器…","docx.readFailedTitle":"无法读取文档","docx.readFailedHint":"请检查文件是否仍然存在且可读取，然后重试。","docx.editorFailedTitle":"无法加载文档编辑器","docx.editorFailedHint":"文档内容已读取，但编辑器模块加载失败。请重试或刷新页面。","docx.badAddressTitle":"无法打开这个文档","docx.badAddressHint":"当前标签页没有指向本会话中的文件。","docx.badAddress":"无法识别当前会话中的文档地址。","docx.crashedTitle":"文档视图出现异常","docx.crashedHint":"请尝试重新加载文档；如果持续失败，文件可能包含暂不支持的格式。","docx.retry":"重试","docx.save":"保存","docx.saving":"保存中…","docx.saved":"已保存","docx.unsaved":"未保存","docx.saveDenied":"当前会话没有写入这个文件的权限。","docx.fileMissing":"文件已不存在，无法保存。","docx.saveFailed":"保存失败，请重试。","docx.editorNotReady":"编辑器尚未准备好，请稍后再试。","docx.versionUnavailable":"无法获取当前文件版本，请重新打开文档后再试。","docx.externalChangeTitle":"文件已在外部修改","docx.externalChangeHint":"你还有未保存的修改。重新加载会丢弃这些修改；保留我的修改后，下次保存会覆盖磁盘上的版本。","docx.reloadDiscard":"重新加载（丢弃修改）","docx.keepMine":"保留我的修改","docx.conflictBusy":"正在处理…","ai.buttonLabel":"AI","ai.buttonAria":"引用选中的文字并请 AI 修改","ai.dialogTitle":"引用并请 AI 修改","ai.dialogClose":"关闭","ai.sourceFile":"来源文件：","ai.selectedText":"选中的内容","ai.charUnit":"字符","ai.truncatedNotice":"选区超过 8000 个字符，已截断到 8000 个字符。","ai.quoteTruncated":"（选区已截断到 8000 个字符）","ai.instructionLabel":"希望 AI 怎么修改？","ai.instructionPlaceholder":"例如：把这段改得更简洁，并保留所有数字。","ai.confirm":"加入输入框","ai.cancel":"取消","ai.confirmHint":"只会写入输入框，不会自动发送。","ai.quoteLabel":"引用","ai.composerUnavailable":"当前会话的输入框尚未准备好，请稍后再试。","ai.insertFailed":"没能把引用加入输入框，请重试。"},ce={"renderer.title":"DOCX editor","docx.loading":"Opening document…","docx.loadingEditor":"Loading the editor…","docx.readFailedTitle":"Couldn't read the document","docx.readFailedHint":"Check that the file still exists and is readable, then try again.","docx.editorFailedTitle":"Couldn't load the document editor","docx.editorFailedHint":"The document was read, but the editor module failed to load. Try again or refresh the page.","docx.badAddressTitle":"Can't open this document","docx.badAddressHint":"This tab doesn't point to a file in the current session.","docx.badAddress":"This document address isn't a file in the current session.","docx.crashedTitle":"The document view stopped","docx.crashedHint":"Try reloading the document. If it keeps failing, the file may use content that is not supported yet.","docx.retry":"Retry","docx.save":"Save","docx.saving":"Saving…","docx.saved":"Saved","docx.unsaved":"Unsaved changes","docx.saveDenied":"This session can't write to this file.","docx.fileMissing":"The file no longer exists, so it could not be saved.","docx.saveFailed":"Couldn't save. Try again.","docx.editorNotReady":"The editor is not ready yet. Try again in a moment.","docx.versionUnavailable":"The current file version is unavailable. Reopen the document and try again.","docx.externalChangeTitle":"The file changed on disk","docx.externalChangeHint":"You still have unsaved edits. Reloading discards them; keeping your edits means the next save overwrites the version on disk.","docx.reloadDiscard":"Reload (discard edits)","docx.keepMine":"Keep my edits","docx.conflictBusy":"Working…","ai.buttonLabel":"AI","ai.buttonAria":"Quote the selected text and ask AI to revise it","ai.dialogTitle":"Quote and ask AI","ai.dialogClose":"Close","ai.sourceFile":"Source file: ","ai.selectedText":"Selected text","ai.charUnit":"characters","ai.truncatedNotice":"The selection exceeds 8,000 characters and was truncated to 8,000.","ai.quoteTruncated":"(selection truncated to 8,000 characters)","ai.instructionLabel":"How should AI revise it?","ai.instructionPlaceholder":"For example: make this more concise and keep every number.","ai.confirm":"Add to message","ai.cancel":"Cancel","ai.confirmHint":"This only fills the input box; it does not send the message.","ai.quoteLabel":"Quote","ai.composerUnavailable":"This session's input box isn't ready yet. Try again in a moment.","ai.insertFailed":"Couldn't add the quote to the input box. Try again."};var t=require("react/jsx-runtime"),de="simpleOffice",we="dsh-simple-office/docx",Oe="./client.docx.js",Re="dsh-resource://file/",Ke="api/simple-office/save",ke=8e3,Qe=["slots","locale","documentPreviews","remote","remote.workspaceFiles","theme"],ie;function We(){if(ie!==void 0)return ie;let e=Promise.resolve().then(()=>require.async(Oe)).catch(a=>{throw ie===e&&(ie=void 0),a});return ie=e,e}function oe(e){try{if(typeof e!="string"||!e.startsWith(Re))return null;let a=e.search(/[?#]/),d=e.slice(Re.length,a===-1?void 0:a).split("/");if(d[0]!=="session")return null;let[p,...o]=d.slice(1);return!p||o.length===0?null:{sessionId:decodeURIComponent(p),path:o.map(decodeURIComponent).join("/")}}catch{return null}}function Ve(){let e={selection:null,actionsRevision:0},a=new Set,d=new Map,p=()=>{for(let o of[...a])o()};return{subscribe(o){return a.add(o),()=>{a.delete(o)}},getSnapshot(){return e},setSelection(o){e.selection!==o&&(e={...e,selection:o},p())},clearSelection(o){e.selection!==null&&(o!==void 0&&e.selection.owner!==o||(e={...e,selection:null},p()))},setActions(o,L){let K=d.get(o);if(L===void 0){if(K===void 0)return;d.delete(o)}else{if(K===L)return;d.set(o,L)}e={...e,actionsRevision:e.actionsRevision+1},p()},clearActions(o,L){d.get(o)===L&&(d.delete(o),e={...e,actionsRevision:e.actionsRevision+1},p())},actionsFor(o){return d.get(o)}}}function Se(e,a){if(!e)return!1;let d=String(a&&a.quote||"").trim(),p=String(a&&a.instruction||"").trim();if(d===""||p==="")return!1;try{let o=()=>{try{return typeof e.captureInsertion=="function"?e.captureInsertion():null}catch{return null}},L=i=>{if(!i)return null;let y=typeof i.end=="number"?i.end:i.start;return typeof y!="number"?i:{...i,start:y,end:y}},K=i=>{if(typeof e.insertText!="function")return!1;for(let y=0;y<2;y+=1){let f=L(o());if(!f)return!1;if(e.insertText(i,f)!==!1)return!0}return!1};(()=>{let i=o();return!!(i&&(typeof i.start=="number"&&i.start>0||typeof i.start=="number"&&typeof i.end=="number"&&i.end>i.start))})()&&K(`
+`);let g=!1;if(typeof e.insertQuote=="function")try{g=e.insertQuote(d,a&&a.summary)!==!1}catch(i){console.error("[dsh-simple-office] insertQuote failed",i),g=!1}if(g){if(typeof e.insertText=="function"){let i=!1;for(let y=0;y<3&&!i;y+=1){let f=L(o());if(!f)break;i=e.insertText(` ${p}`,f)!==!1}i||console.error("[dsh-simple-office] quote was added but the instruction was not; it can be typed after the quote")}return!0}let m=d.split(`
+`).map(i=>i?`> ${i}`:">").join(`
+`);return K(`${m}
+${p}`)}catch(o){return console.error("[dsh-simple-office] adding the quote failed",o),!1}}function Xe(e,a){if(e.length<=a)return e;let d=a,p=e.charCodeAt(d-1);return p>=55296&&p<=56319&&(d-=1),e.slice(0,d)}function fe(e){return e instanceof Error?e.message:typeof e=="string"?e:e&&typeof e.message=="string"?e.message:""}var ge=class extends r.Component{constructor(a){super(a),this.state={error:null}}static getDerivedStateFromError(a){return{error:a}}componentDidCatch(a){console.error("[dsh-simple-office] DOCX view crashed",a)}render(){return this.state.error!==null?this.props.fallback(this.state.error):this.props.children}};function Ce({label:e}){return(0,t.jsxs)("div",{className:"dsh-simple-office-state",role:"status","aria-live":"polite",children:[(0,t.jsx)("span",{className:"dsh-simple-office-spinner","aria-hidden":"true"}),(0,t.jsx)("span",{children:e})]})}function be({title:e,hint:a,detail:d,actionLabel:p,onAction:o}){return(0,t.jsxs)("div",{className:"dsh-simple-office-state",role:"alert",children:[(0,t.jsx)("div",{className:"dsh-simple-office-state-title",children:e}),a?(0,t.jsx)("p",{className:"dsh-simple-office-hint",children:a}):null,d?(0,t.jsx)("code",{className:"dsh-simple-office-detail",children:d}):null,o&&p?(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-button outline",onClick:o,children:p}):null]})}function _e(e){e.effect(()=>e.locale.register(de,{zh:le,en:ce}),"dsh-simple-office: dictionaries");let a=e.locale.bind(de);e.effect(()=>e.documentPreviews.register({id:we,extensions:["docx"],binaryExtensions:["docx"],priority:"extension",title:()=>a("renderer.title"),loading:"renderer",wrap:!1}),"dsh-simple-office: docx preview definition");let d={subscribe:g=>e.on("theme/change",()=>{g()}),get:()=>e.theme.getTheme().active.colorScheme==="dark"?"dark":"light"},p={subscribe:g=>e.on("locale/change",()=>{g()}),get:()=>e.locale.getLocale().active},o=Ve();function L(g){let{resourceAddress:m,content:i,t:y}=g,f=g.useTabInfo(),C=f.tab.signal,Y=r.useSyncExternalStore(d.subscribe,d.get,d.get),G=r.useSyncExternalStore(p.subscribe,p.get,p.get),c=r.useMemo(()=>typeof y=="function"?y:n=>(e.locale.getLocale().active.toLowerCase().startsWith("zh")?le:ce)[n]??n,[y]),S=r.useMemo(()=>oe(m),[m]),z=r.useId(),J=r.useRef({});J.current={owner:z,sessionId:g.sessionId??(S===null?null:S.sessionId),visible:f.tab.visible,filePath:S===null?"document.docx":S.path,fileName:S===null?"document.docx":S.path.split("/").pop()||S.path};let F=i&&i.kind==="renderer"?i:null,Q=F===null?-1:F.revision,re=i?i.kind:"none",[I,T]=r.useState({phase:"loading",bytes:null,error:"",problem:""}),Z=r.useRef(I);Z.current=I;let[H,P]=r.useState({phase:"loading",Component:null,error:"",retryable:!1}),[ue,pe]=r.useState(0),[B,U]=r.useState(!1),E=r.useRef(!1),[s,D]=r.useState(!1),u=r.useRef(!1),[j,h]=r.useState(""),[q,R]=r.useState(!1),[N,ne]=r.useState(!1),O=r.useRef(!1);O.current=N;let k=r.useRef(F);k.current=F;let $=r.useRef(null),W=r.useRef(null),V=r.useRef(void 0),ee=r.useRef(null),Te=r.useCallback(n=>{let l=J.current;if(!n||!l.visible||!l.sessionId){o.clearSelection(l.owner);return}let w="",b=null;try{let M=typeof n.getSelectionRange=="function"?n.getSelectionRange():null,_=M!==null&&M.anchor.blockId===M.head.blockId&&M.anchor.offset===M.head.offset;if(!M||_){o.clearSelection(l.owner);return}w=typeof n.query=="function"?n.query({type:"selectedText"}):"",b=typeof n.getCaretRect=="function"?n.getCaretRect():null}catch(M){console.error("[dsh-simple-office] reading the selection failed",M),o.clearSelection(l.owner);return}let x=typeof w=="string"?w.trim():"";if(x===""||!b){o.clearSelection(l.owner);return}let v=x.length>ke;o.setSelection({owner:l.owner,sessionId:l.sessionId,filePath:l.filePath,fileName:l.fileName,text:v?Xe(x,ke):x,originalLength:x.length,truncated:v,rect:{x:b.x,y:b.y,width:b.width,height:b.height,top:b.top,right:b.right,bottom:b.bottom,left:b.left}})},[]);r.useEffect(()=>{let n=!0;return P({phase:"loading",Component:null,error:"",retryable:!1}),We().then(l=>{if(!n)return;let w=l&&l.DocxEditorBody;if(typeof w!="function"){P({phase:"error",Component:null,retryable:!1,error:"client.docx.js did not export DocxEditorBody"});return}P({phase:"ready",Component:w,error:"",retryable:!1})},l=>{n&&P({phase:"error",Component:null,error:fe(l),retryable:!0})}),()=>{n=!1}},[ue]),r.useEffect(()=>{if(F===null)return;let n=ee.current===m;if(Z.current.phase==="ready"&&n){if(u.current){$.current=F;return}if(E.current){$.current=F,R(!0);return}}let l=!0,w=new AbortController,b=()=>{w.abort()};C.aborted?b():C.addEventListener("abort",b,{once:!0}),E.current=!1,u.current=!1,O.current=!1,$.current=null,W.current=null,V.current=void 0,U(!1),D(!1),R(!1),h(""),ne(!1),T({phase:"loading",bytes:null,error:"",problem:""}),o.clearSelection(z);let x=oe(m);return x===null?(k.current&&k.current.failed(),ee.current=m,T({phase:"error",bytes:null,error:"",problem:"address"})):e.remote.workspaceFiles.readBytes(x.sessionId,x.path,{},w.signal).then(v=>{!l||w.signal.aborted||(v.ok?(V.current=v.value.version,ee.current=m,$.current=null,k.current&&k.current.loaded(v.value.version),T({phase:"ready",bytes:v.value.data,error:"",problem:""})):(k.current&&k.current.failed(),ee.current=m,T({phase:"error",bytes:null,error:fe(v.error&&v.error.message),problem:"read"})))},v=>{!l||w.signal.aborted||(k.current&&k.current.failed(),ee.current=m,T({phase:"error",bytes:null,error:fe(v),problem:"read"}))}),()=>{l=!1,w.abort(),C.removeEventListener("abort",b)}},[re,Q,m,C,z]),r.useEffect(()=>()=>{o.clearSelection(z)},[I.phase,H.phase,f.tab.visible,z,o]),r.useEffect(()=>{if(!B||typeof window>"u")return;let n=l=>{l.preventDefault(),l.returnValue=""};return window.addEventListener("beforeunload",n),()=>window.removeEventListener("beforeunload",n)},[B]);let Ae=r.useCallback(n=>{W.current=n},[]),Ne=r.useCallback(n=>{n&&n.source||(E.current||(E.current=!0,U(!0)),h(""))},[]),he=()=>{u.current||O.current||(E.current=!1,W.current=null,V.current=void 0,$.current=null,U(!1),R(!1),h(""),T({phase:"loading",bytes:null,error:"",problem:""}),o.clearSelection(z),k.current&&k.current.reload())},Ie=()=>{if(u.current||O.current)return;let n=oe(m);if(n===null){h(c("docx.badAddress"));return}O.current=!0,ne(!0),e.remote.workspaceFiles.stat(n.sessionId,n.path,C).then(l=>{if(!C.aborted){if(O.current=!1,ne(!1),!l.ok){console.error("[dsh-simple-office] could not read the external file version",l.error),h(c("docx.versionUnavailable"));return}V.current=l.value.version,$.current=null,k.current&&k.current.loaded(l.value.version),R(!1),h("")}},l=>{C.aborted||(O.current=!1,ne(!1),console.error("[dsh-simple-office] could not read the external file version",l),h(c("docx.versionUnavailable")))})};async function ve(){if(!E.current||u.current||O.current||q)return;let n=W.current,l=oe(m),w=V.current;if(!n||typeof n.save!="function"){h(c("docx.editorNotReady"));return}if(l===null){h(c("docx.badAddress"));return}if(typeof w!="string"||w===""){h(c("docx.versionUnavailable"));return}let b=null;try{b=typeof n.getDocumentHandle=="function"?n.getDocumentHandle():null}catch{b=null}u.current=!0,D(!0),h("");let x="";try{let v=await n.save();if(!(v instanceof ArrayBuffer)||v.byteLength===0)throw new Error("the editor returned no DOCX bytes");let M=new URLSearchParams({sessionId:l.sessionId,path:l.path,expectedVersion:w}),_=await fetch(`${Ke}?${M.toString()}`,{method:"POST",headers:{"content-type":"application/octet-stream"},body:v,signal:C}),A=null;try{A=await _.json()}catch{A=null}if(!_.ok||!A||A.ok!==!0){if(x=A&&typeof A.code=="string"?A.code:"",x!=="stale")if(x==="sandbox"||x==="permission")h(c("docx.saveDenied"));else if(x==="not-found")h(c("docx.fileMissing"));else{let Le=A&&typeof A.message=="string"&&A.message!==""?A.message:`HTTP ${_.status}`;h(`${c("docx.saveFailed")} (${Le})`)}console.error("[dsh-simple-office] save failed",{status:_.status,code:x,message:A&&A.message});return}let ae=A.version;if(typeof ae!="string"||ae==="")throw new Error("the save response did not include a new file version");V.current=ae,$.current=null,k.current&&k.current.loaded(ae);let te=null;try{te=W.current&&typeof W.current.getDocumentHandle=="function"?W.current.getDocumentHandle():null}catch{te=null}b!==null&&te!==null&&b.loadId===te.loadId&&b.revision===te.revision&&(E.current=!1,U(!1)),h("")}catch(v){if(C.aborted)return;x===""&&(console.error("[dsh-simple-office] save request failed",v),h(c("docx.saveFailed")))}finally{u.current=!1,C.aborted||(D(!1),(x==="stale"||$.current!==null)&&($.current=null,R(!0)))}}let De=n=>{!(n.ctrlKey||n.metaKey)||n.altKey||n.shiftKey||n.key.toLowerCase()==="s"&&(n.preventDefault(),n.stopPropagation(),ve())},X;if(I.phase==="error"){let n=I.problem==="address";X=(0,t.jsx)(be,{title:c(n?"docx.badAddressTitle":"docx.readFailedTitle"),hint:c(n?"docx.badAddressHint":"docx.readFailedHint"),detail:I.error,actionLabel:n?void 0:c("docx.retry"),onAction:n?void 0:he})}else if(I.phase==="loading")X=(0,t.jsx)(Ce,{label:c("docx.loading")});else if(H.phase==="error")X=(0,t.jsx)(be,{title:c("docx.editorFailedTitle"),hint:c("docx.editorFailedHint"),detail:H.error,actionLabel:H.retryable?c("docx.retry"):void 0,onAction:H.retryable?()=>{pe(n=>n+1)}:void 0});else if(H.phase==="loading")X=(0,t.jsx)(Ce,{label:c("docx.loadingEditor")});else{let n=H.Component;X=(0,t.jsx)(ge,{fallback:l=>(0,t.jsx)(be,{title:c("docx.crashedTitle"),hint:c("docx.crashedHint"),detail:fe(l),actionLabel:c("docx.retry"),onAction:he}),children:(0,t.jsx)(n,{bytes:I.bytes,colorMode:Y,locale:G,onReady:Ae,onChange:Ne,onSelectionChange:Te})},m)}let Fe=I.phase==="ready"&&H.phase==="ready",Ee=!B||s||N||q;return(0,t.jsxs)("div",{className:"dsh-simple-office-root",onKeyDownCapture:De,onScrollCapture:()=>{o.clearSelection(z)},children:[(0,t.jsx)("style",{"data-dsh-simple-office":"shell",children:me}),Fe?(0,t.jsxs)("div",{className:"dsh-simple-office-bar",children:[(0,t.jsxs)("div",{className:"dsh-simple-office-status",children:[(0,t.jsx)("span",{className:"dsh-simple-office-dot","data-dirty":B?"true":void 0,"data-saving":s?"true":void 0,"aria-hidden":"true"}),(0,t.jsx)("span",{children:c(s?"docx.saving":B?"docx.unsaved":"docx.saved")})]}),(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-button primary",onClick:()=>{ve()},disabled:Ee,"aria-keyshortcuts":"Control+S Meta+S",children:c(s?"docx.saving":"docx.save")})]}):null,q?(0,t.jsxs)("div",{className:"dsh-simple-office-conflict",role:"alert",children:[(0,t.jsx)("div",{className:"dsh-simple-office-conflict-title",children:c("docx.externalChangeTitle")}),(0,t.jsx)("p",{className:"dsh-simple-office-conflict-hint",children:c("docx.externalChangeHint")}),(0,t.jsxs)("div",{className:"dsh-simple-office-conflict-actions",children:[(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-button outline",onClick:he,disabled:s||N,children:c("docx.reloadDiscard")}),(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-button primary",onClick:Ie,disabled:s||N,children:c(N?"docx.conflictBusy":"docx.keepMine")})]})]}):null,j?(0,t.jsx)("div",{className:"dsh-simple-office-save-error",role:"alert",children:j}):null,X]})}function K(g){let m=g.sessionId,i=g.inputActions;return r.useEffect(()=>{if(!(!m||!i))return o.setActions(m,i),()=>{o.clearActions(m,i)}},[m,i]),null}function xe(g){let m=r.useSyncExternalStore(o.subscribe,o.getSnapshot,o.getSnapshot),i=typeof g.t=="function"?g.t:s=>(e.locale.getLocale().active.toLowerCase().startsWith("zh")?le:ce)[s]??s,y=typeof g.useDocumentPortal=="function"?g.useDocumentPortal():null,[f,C]=r.useState(null),[Y,G]=r.useState(""),[c,S]=r.useState(""),z=r.useRef(null),J=r.useRef(null),F=r.useRef(null),Q=r.useRef(!1),re=r.useId(),I=r.useId(),T=m.selection,Z=T===null?void 0:o.actionsFor(T.sessionId);r.useEffect(()=>{if(!f)return;F.current=typeof document>"u"?null:document.activeElement;let s=typeof requestAnimationFrame=="function"?requestAnimationFrame(()=>{J.current?.focus()}):null;return()=>{s!==null&&typeof cancelAnimationFrame=="function"&&cancelAnimationFrame(s)}},[f]),r.useEffect(()=>{if(f||!Q.current)return;Q.current=!1;let s=F.current;F.current=null,s&&s.isConnected&&typeof s.focus=="function"&&s.focus()},[f]);let H=()=>{!T||!Z||(G(""),S(""),Q.current=!1,C(T))},P=s=>{Q.current=s,S(""),C(null)},ue=()=>{if(!f)return;let s=o.actionsFor(f.sessionId);if(!s){S(i("ai.composerUnavailable"));return}let D=Y.trim();if(D==="")return;let u=f.filePath||f.fileName||"document.docx",j=f.truncated?`
+${i("ai.quoteTruncated")}`:"",h=`[${i("ai.sourceFile")}${u}]
+${f.text}${j}`,q=f.text.length>160?`${f.text.slice(0,160)}…`:f.text,R={label:i("ai.quoteLabel"),title:u,detail:`${i("ai.selectedText")} · ${f.originalLength} ${i("ai.charUnit")}`,body:q};if(!Se(s,{quote:h,summary:R,instruction:D})){S(i("ai.insertFailed"));return}o.clearSelection(f.owner),Q.current=!1,C(null),G(""),S("")},pe=s=>{if(s.key==="Escape"){s.preventDefault(),s.stopPropagation(),P(!0);return}if(s.key!=="Tab")return;let D=z.current;if(!D)return;let u=Array.from(D.querySelectorAll("button:not([disabled]), textarea:not([disabled])")).filter(N=>N instanceof HTMLElement);if(u.length===0){s.preventDefault();return}let j=u[0],h=u[u.length-1],q=typeof document>"u"?null:document.activeElement,R=q===null?-1:u.indexOf(q);s.shiftKey?R<=0&&(s.preventDefault(),h.focus()):(R===-1||R===u.length-1)&&(s.preventDefault(),j.focus())},B=null;if(T&&Z&&T.rect){let s=typeof window>"u"?1024:window.innerWidth,D=typeof window>"u"?768:window.innerHeight,u=T.rect,j=typeof u.right=="number"?u.right:u.x+(u.width||0),h=typeof u.bottom=="number"?u.bottom:u.y+(u.height||0),q=Math.min(Math.max(8,j+4),Math.max(8,s-56)),R=h+6;R+28>D-8&&(R=Math.max(8,u.y-34)),B=(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-ai-button",style:{left:`${q}px`,top:`${R}px`},"aria-label":i("ai.buttonAria"),title:i("ai.buttonAria"),"aria-haspopup":"dialog",onPointerDown:N=>{N.pointerType==="mouse"&&N.preventDefault()},onMouseDown:N=>{N.preventDefault()},onClick:H,children:i("ai.buttonLabel")})}let U=null;if(f&&(U=(0,t.jsxs)("div",{ref:z,className:"dsh-simple-office-ai-layer",role:"presentation",onKeyDownCapture:pe,children:[(0,t.jsx)("div",{className:"dsh-simple-office-ai-mask","aria-hidden":"true",onMouseDown:s=>{s.target===s.currentTarget&&P(!0)}}),(0,t.jsxs)("div",{className:"dsh-simple-office-ai-dialog",role:"dialog","aria-modal":"true","aria-labelledby":re,tabIndex:-1,children:[(0,t.jsxs)("div",{className:"dsh-simple-office-ai-header",children:[(0,t.jsx)("h2",{id:re,className:"dsh-simple-office-ai-title",children:i("ai.dialogTitle")}),(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-ai-close","aria-label":i("ai.dialogClose"),onClick:()=>P(!0),children:(0,t.jsx)("span",{"aria-hidden":"true",children:"×"})})]}),(0,t.jsxs)("p",{className:"dsh-simple-office-ai-source",children:[(0,t.jsx)("span",{children:i("ai.sourceFile")}),f.filePath||f.fileName]}),(0,t.jsxs)("p",{className:"dsh-simple-office-ai-meta",children:[i("ai.selectedText")," · ",f.originalLength," ",i("ai.charUnit")]}),(0,t.jsx)("pre",{className:"dsh-simple-office-ai-quote",children:f.text}),f.truncated?(0,t.jsx)("p",{className:"dsh-simple-office-ai-hint",children:i("ai.truncatedNotice")}):null,(0,t.jsx)("label",{className:"dsh-simple-office-ai-label",htmlFor:I,children:i("ai.instructionLabel")}),(0,t.jsx)("textarea",{id:I,ref:J,className:"dsh-simple-office-ai-textarea",rows:4,value:Y,placeholder:i("ai.instructionPlaceholder"),onChange:s=>{G(s.target.value),c!==""&&S("")}}),c!==""?(0,t.jsx)("p",{className:"dsh-simple-office-ai-error",role:"alert",children:c}):null,(0,t.jsxs)("div",{className:"dsh-simple-office-ai-footer",children:[(0,t.jsx)("p",{className:"dsh-simple-office-ai-hint",children:i("ai.confirmHint")}),(0,t.jsxs)("div",{className:"dsh-simple-office-ai-actions",children:[(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-button outline",onClick:()=>P(!0),children:i("ai.cancel")}),(0,t.jsx)("button",{type:"button",className:"dsh-simple-office-button primary",onClick:ue,disabled:Y.trim()==="",children:i("ai.confirm")})]})]})]})]})),B===null&&U===null)return null;let E=U===null?null:(0,t.jsxs)(t.Fragment,{children:[(0,t.jsx)("style",{"data-dsh-simple-office":"overlay",children:me}),U]});return(0,t.jsxs)(t.Fragment,{children:[B,E===null?null:y===null?E:(0,t.jsx)(y,{children:E})]})}e.effect(()=>e.slots.inject("sidebar.right.tab.document",()=>e.slots.register({name:"sidebar.right.tab.document",key:we,locale:de},L)),"dsh-simple-office: docx preview body"),e.effect(()=>e.slots.inject("conversation.composer.dock",()=>e.slots.register({name:"conversation.composer.dock",id:"dsh-simple-office.composer-actions",order:900},K)),"dsh-simple-office: composer actions bridge"),e.effect(()=>e.slots.inject("shell.overlay",()=>e.slots.register({name:"shell.overlay",id:"dsh-simple-office.ai",order:100,locale:de},xe)),"dsh-simple-office: AI selection overlay")}
 
 return module.exports;}});

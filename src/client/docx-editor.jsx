@@ -6,7 +6,7 @@
  * through the factory's `require`; everything else is bundled here.
  */
 import * as React from 'react'
-import { DocxEditor, LocaleProvider } from '@docx-editor.dev/react'
+import { DocxEditor, LocaleProvider, useDocxEditor, useEditorEvent } from '@docx-editor.dev/react'
 import { en } from '@docx-editor.dev/i18n/en'
 import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
@@ -16,6 +16,15 @@ const EMPTY_FONTS = []
 
 /** The scroll container takes the remaining height under the Root context. */
 const VIEWPORT_STYLE = { flex: '1 1 0%', minHeight: 0, minWidth: 0 }
+
+/** Headless child of Root that forwards every selection change with the live editor. */
+function SelectionWatcher({ onSelectionChange }) {
+  const editor = useDocxEditor()
+  useEditorEvent('selectionChange', () => {
+    if (editor && typeof onSelectionChange === 'function') onSelectionChange(editor)
+  })
+  return null
+}
 
 /**
  * Render the DOCX editor with its formatting toolbar and document surface.
@@ -30,9 +39,10 @@ const VIEWPORT_STYLE = { flex: '1 1 0%', minHeight: 0, minWidth: 0 }
  *   locale: string | undefined,
  *   onReady: (editor: unknown) => void,
  *   onChange: (change: unknown) => void,
+ *   onSelectionChange: (editor: unknown) => void,
  * }} props - Document bytes, host appearance/locale, and editor lifecycle callbacks.
  */
-export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange }) {
+export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange }) {
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
@@ -52,6 +62,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange }) 
             onChange={onChange}
           >
             <DocxEditor.Toolbar />
+            <SelectionWatcher onSelectionChange={onSelectionChange} />
             <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
               <DocxEditor.Content />
               <DocxEditor.HyperLink />

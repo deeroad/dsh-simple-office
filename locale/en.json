@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Simple Office",
-    "description": "Open, edit, and save Word (.docx) documents in the right sidebar with DOCX Editor. Unsaved edits are kept when the file changes on disk, so you can choose to reload or keep them."
+    "description": "Open, edit, and save Word (.docx) documents in the right sidebar with DOCX Editor. Select text to add a read-only quote and your instruction to the message input without sending."
   }
 }

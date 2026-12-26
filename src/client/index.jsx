@@ -18,6 +18,7 @@ const IMPL_ID = 'dsh-simple-office/docx'
 const DOCX_CHUNK = './client.docx.js'
 const FILE_PREFIX = 'dsh-resource://file/'
 const SAVE_ROUTE = 'api/simple-office/save'
+const AI_QUOTE_LIMIT = 8000
 
 export const inject = [
   'slots',
@@ -61,6 +62,153 @@ export function parseSessionFileAddress(address) {
   } catch {
     return null
   }
+}
+
+/**
+ * Shared selection + composer-action state between the document body, the
+ * session-scoped composer bridge, and the root-scoped AI overlay.
+ */
+function createAiStore() {
+  let snapshot = { selection: null, actionsRevision: 0 }
+  const listeners = new Set()
+  const actionSets = new Map()
+  const emit = () => {
+    for (const listener of [...listeners]) listener()
+  }
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    getSnapshot() { return snapshot },
+    setSelection(selection) {
+      if (snapshot.selection === selection) return
+      snapshot = { ...snapshot, selection }
+      emit()
+    },
+    clearSelection(owner) {
+      if (snapshot.selection === null) return
+      if (owner !== undefined && snapshot.selection.owner !== owner) return
+      snapshot = { ...snapshot, selection: null }
+      emit()
+    },
+    setActions(sessionId, value) {
+      const current = actionSets.get(sessionId)
+      if (value === undefined) {
+        if (current === undefined) return
+        actionSets.delete(sessionId)
+      } else {
+        if (current === value) return
+        actionSets.set(sessionId, value)
+      }
+      snapshot = { ...snapshot, actionsRevision: snapshot.actionsRevision + 1 }
+      emit()
+    },
+    clearActions(sessionId, value) {
+      if (actionSets.get(sessionId) !== value) return
+      actionSets.delete(sessionId)
+      snapshot = { ...snapshot, actionsRevision: snapshot.actionsRevision + 1 }
+      emit()
+    },
+    actionsFor(sessionId) { return actionSets.get(sessionId) },
+  }
+}
+
+/**
+ * Insert one read-only quote and its editable instruction at the composer's
+ * current caret/selection end (DSH's insertQuote semantics), without replacing
+ * selected draft text and without submitting. The quote is an atomic chip, the
+ * instruction follows as plain text, and a newline separates this group from
+ * content before the insertion point when needed.
+ * @param {object} actions - The session's InputActions.
+ * @param {{ quote: string, summary?: object, instruction: string }} payload - Quote, composer summary, and instruction.
+ * @returns {boolean} True when the quote (and, normally, the instruction) reached the draft.
+ */
+export function appendQuoteToComposer(actions, payload) {
+  if (!actions) return false
+  const quote = String((payload && payload.quote) || '').trim()
+  const instruction = String((payload && payload.instruction) || '').trim()
+  if (quote === '' || instruction === '') return false
+  try {
+    const capture = () => {
+      try {
+        return typeof actions.captureInsertion === 'function' ? actions.captureInsertion() : null
+      } catch {
+        return null
+      }
+    }
+    // Never pass a non-collapsed composer selection to insertText: DSH retains
+    // the composer's selection when it loses focus, and replacing that span
+    // would delete draft text the user did not ask us to touch.
+    const collapse = (span) => {
+      if (!span) return null
+      const end = typeof span.end === 'number' ? span.end : span.start
+      if (typeof end !== 'number') return span
+      return { ...span, start: end, end }
+    }
+    const insertPlain = (text) => {
+      if (typeof actions.insertText !== 'function') return false
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const span = collapse(capture())
+        if (!span) return false
+        if (actions.insertText(text, span) !== false) return true
+      }
+      return false
+    }
+    // A separator is needed when there is draft content before the insertion
+    // point (or a non-collapsed selection). We insert it after the selection
+    // with a collapsed span, preserving that selection.
+    const hasContentBeforeInsertion = () => {
+      const span = capture()
+      return Boolean(span && (
+        (typeof span.start === 'number' && span.start > 0)
+        || (typeof span.start === 'number' && typeof span.end === 'number' && span.end > span.start)
+      ))
+    }
+
+    if (hasContentBeforeInsertion()) insertPlain('\n')
+
+    let inserted = false
+    if (typeof actions.insertQuote === 'function') {
+      try {
+        inserted = actions.insertQuote(quote, payload && payload.summary) !== false
+      } catch (error) {
+        console.error('[dsh-simple-office] insertQuote failed', error)
+        inserted = false
+      }
+    }
+    if (inserted) {
+      if (typeof actions.insertText === 'function') {
+        let added = false
+        for (let attempt = 0; attempt < 3 && !added; attempt += 1) {
+          const span = collapse(capture())
+          if (!span) break
+          added = actions.insertText(` ${instruction}`, span) !== false
+        }
+        if (!added) {
+          console.error('[dsh-simple-office] quote was added but the instruction was not; it can be typed after the quote')
+        }
+      }
+      return true
+    }
+
+    // A command claim or another composer lock can refuse the atomic chip; keep
+    // the same content as plain text rather than losing the request.
+    const quoted = quote.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')
+    return insertPlain(`${quoted}\n${instruction}`)
+  } catch (error) {
+    console.error('[dsh-simple-office] adding the quote failed', error)
+    return false
+  }
+}
+
+function truncateSelectionText(text, limit) {
+  if (text.length <= limit) return text
+  let end = limit
+  const unit = text.charCodeAt(end - 1)
+  // Do not cut a UTF-16 surrogate pair in half.
+  if (unit >= 0xD800 && unit <= 0xDBFF) end -= 1
+  return text.slice(0, end)
 }
 
 function errorMessage(error) {
@@ -140,6 +288,7 @@ export function apply(ctx) {
     subscribe: listener => ctx.on('locale/change', () => { listener() }),
     get: () => ctx.locale.getLocale().active,
   }
+  const ai = createAiStore()
 
   function DocxDocumentBody(props) {
     const { resourceAddress, content, t: injectedT } = props
@@ -154,6 +303,17 @@ export function apply(ctx) {
         return dict[key] ?? key
       }
     }, [injectedT])
+
+    const file = React.useMemo(() => parseSessionFileAddress(resourceAddress), [resourceAddress])
+    const selectionOwnerId = React.useId()
+    const selectionContextRef = React.useRef({})
+    selectionContextRef.current = {
+      owner: selectionOwnerId,
+      sessionId: props.sessionId ?? (file === null ? null : file.sessionId),
+      visible: tabInfo.tab.visible,
+      filePath: file === null ? 'document.docx' : file.path,
+      fileName: file === null ? 'document.docx' : (file.path.split('/').pop() || file.path),
+    }
 
     const request = content && content.kind === 'renderer' ? content : null
     const revision = request === null ? -1 : request.revision
@@ -186,6 +346,48 @@ export function apply(ctx) {
     const editorRef = React.useRef(null)
     const baseVersionRef = React.useRef(undefined)
     const loadedAddressRef = React.useRef(null)
+
+    const publishSelection = React.useCallback((instance) => {
+      const context = selectionContextRef.current
+      if (!instance || !context.visible || !context.sessionId) {
+        ai.clearSelection(context.owner)
+        return
+      }
+      let text = ''
+      let rect = null
+      try {
+        const range = typeof instance.getSelectionRange === 'function' ? instance.getSelectionRange() : null
+        const collapsed = range !== null
+          && range.anchor.blockId === range.head.blockId
+          && range.anchor.offset === range.head.offset
+        if (!range || collapsed) {
+          ai.clearSelection(context.owner)
+          return
+        }
+        text = typeof instance.query === 'function' ? instance.query({ type: 'selectedText' }) : ''
+        rect = typeof instance.getCaretRect === 'function' ? instance.getCaretRect() : null
+      } catch (error) {
+        console.error('[dsh-simple-office] reading the selection failed', error)
+        ai.clearSelection(context.owner)
+        return
+      }
+      const normalized = typeof text === 'string' ? text.trim() : ''
+      if (normalized === '' || !rect) {
+        ai.clearSelection(context.owner)
+        return
+      }
+      const truncated = normalized.length > AI_QUOTE_LIMIT
+      ai.setSelection({
+        owner: context.owner,
+        sessionId: context.sessionId,
+        filePath: context.filePath,
+        fileName: context.fileName,
+        text: truncated ? truncateSelectionText(normalized, AI_QUOTE_LIMIT) : normalized,
+        originalLength: normalized.length,
+        truncated,
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left },
+      })
+    }, [])
 
     // Load the editor chunk lazily and independently from the file bytes.
     React.useEffect(() => {
@@ -249,6 +451,7 @@ export function apply(ctx) {
       setSaveError('')
       setConflictBusy(false)
       setView({ phase: 'loading', bytes: null, error: '', problem: '' })
+      ai.clearSelection(selectionOwnerId)
 
       const file = parseSessionFileAddress(resourceAddress)
       if (file === null) {
@@ -290,7 +493,12 @@ export function apply(ctx) {
         controller.abort()
         tabSignal.removeEventListener('abort', abortFromTab)
       }
-    }, [contentKind, revision, resourceAddress, tabSignal])
+    }, [contentKind, revision, resourceAddress, tabSignal, selectionOwnerId])
+
+    // A hidden tab or a replaced editor must not leave a stale floating trigger.
+    React.useEffect(() => () => {
+      ai.clearSelection(selectionOwnerId)
+    }, [view.phase, editor.phase, tabInfo.tab.visible, selectionOwnerId, ai])
 
     // Warn before a page reload/close would drop unsaved edits.
     React.useEffect(() => {
@@ -327,6 +535,7 @@ export function apply(ctx) {
       setExternalChange(false)
       setSaveError('')
       setView({ phase: 'loading', bytes: null, error: '', problem: '' })
+      ai.clearSelection(selectionOwnerId)
       if (requestRef.current) requestRef.current.reload()
     }
 
@@ -538,6 +747,7 @@ export function apply(ctx) {
             locale={activeLocale}
             onReady={handleEditorReady}
             onChange={handleEditorChange}
+            onSelectionChange={publishSelection}
           />
         </EditorErrorBoundary>
       )
@@ -545,9 +755,12 @@ export function apply(ctx) {
 
     const editorReady = view.phase === 'ready' && editor.phase === 'ready'
     const saveDisabled = !dirty || saving || conflictBusy || externalChange
+    const handleScrollCapture = () => {
+      ai.clearSelection(selectionOwnerId)
+    }
 
     return (
-      <div className="dsh-simple-office-root" onKeyDownCapture={handleKeyDownCapture}>
+      <div className="dsh-simple-office-root" onKeyDownCapture={handleKeyDownCapture} onScrollCapture={handleScrollCapture}>
         <style data-dsh-simple-office="shell">{shellCss}</style>
         {editorReady ? (
           <div className="dsh-simple-office-bar">
@@ -601,9 +814,284 @@ export function apply(ctx) {
     )
   }
 
+  function ComposerActionsBridge(props) {
+    const sessionId = props.sessionId
+    const inputActions = props.inputActions
+    React.useEffect(() => {
+      if (!sessionId || !inputActions) return undefined
+      ai.setActions(sessionId, inputActions)
+      return () => { ai.clearActions(sessionId, inputActions) }
+    }, [sessionId, inputActions])
+    return null
+  }
+
+  function AiOverlay(props) {
+    const snapshot = React.useSyncExternalStore(ai.subscribe, ai.getSnapshot, ai.getSnapshot)
+    const t = typeof props.t === 'function'
+      ? props.t
+      : (key) => {
+          const dict = ctx.locale.getLocale().active.toLowerCase().startsWith('zh') ? zh : en
+          return dict[key] ?? key
+        }
+    // The renderer's global standard prop portals the modal beside the app root.
+    const Portal = typeof props.useDocumentPortal === 'function' ? props.useDocumentPortal() : null
+    const [dialog, setDialog] = React.useState(null)
+    const [instruction, setInstruction] = React.useState('')
+    const [dialogError, setDialogError] = React.useState('')
+    const layerRef = React.useRef(null)
+    const textareaRef = React.useRef(null)
+    const previousFocusRef = React.useRef(null)
+    const restoreFocusRef = React.useRef(false)
+    const titleId = React.useId()
+    const textareaId = React.useId()
+
+    const selection = snapshot.selection
+    const actions = selection === null ? undefined : ai.actionsFor(selection.sessionId)
+
+    React.useEffect(() => {
+      if (!dialog) return undefined
+      previousFocusRef.current = typeof document === 'undefined' ? null : document.activeElement
+      const frame = typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame(() => { textareaRef.current?.focus() })
+        : null
+      return () => {
+        if (frame !== null && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+      }
+    }, [dialog])
+
+    React.useEffect(() => {
+      if (dialog || !restoreFocusRef.current) return undefined
+      restoreFocusRef.current = false
+      const previous = previousFocusRef.current
+      previousFocusRef.current = null
+      if (previous && previous.isConnected && typeof previous.focus === 'function') previous.focus()
+      return undefined
+    }, [dialog])
+
+    const openDialog = () => {
+      if (!selection || !actions) return
+      setInstruction('')
+      setDialogError('')
+      restoreFocusRef.current = false
+      setDialog(selection)
+    }
+
+    const closeDialog = (restoreFocus) => {
+      restoreFocusRef.current = restoreFocus
+      setDialogError('')
+      setDialog(null)
+    }
+
+    const confirm = () => {
+      if (!dialog) return
+      const composerActions = ai.actionsFor(dialog.sessionId)
+      if (!composerActions) {
+        setDialogError(t('ai.composerUnavailable'))
+        return
+      }
+      const note = instruction.trim()
+      if (note === '') return
+      const source = dialog.filePath || dialog.fileName || 'document.docx'
+      const truncatedSuffix = dialog.truncated ? `\n${t('ai.quoteTruncated')}` : ''
+      const quote = `[${t('ai.sourceFile')}${source}]\n${dialog.text}${truncatedSuffix}`
+      const preview = dialog.text.length > 160 ? `${dialog.text.slice(0, 160)}…` : dialog.text
+      const summary = {
+        label: t('ai.quoteLabel'),
+        title: source,
+        detail: `${t('ai.selectedText')} · ${dialog.originalLength} ${t('ai.charUnit')}`,
+        body: preview,
+      }
+      const inserted = appendQuoteToComposer(composerActions, { quote, summary, instruction: note })
+      if (!inserted) {
+        setDialogError(t('ai.insertFailed'))
+        return
+      }
+      ai.clearSelection(dialog.owner)
+      restoreFocusRef.current = false
+      setDialog(null)
+      setInstruction('')
+      setDialogError('')
+    }
+
+    const handleLayerKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeDialog(true)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const root = layerRef.current
+      if (!root) return
+      const nodes = Array.from(
+        root.querySelectorAll('button:not([disabled]), textarea:not([disabled])'),
+      ).filter(node => node instanceof HTMLElement)
+      if (nodes.length === 0) {
+        event.preventDefault()
+        return
+      }
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      const active = typeof document === 'undefined' ? null : document.activeElement
+      const index = active === null ? -1 : nodes.indexOf(active)
+      if (event.shiftKey) {
+        if (index <= 0) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (index === -1 || index === nodes.length - 1) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    let aiButton = null
+    if (selection && actions && selection.rect) {
+      const viewportWidth = typeof window === 'undefined' ? 1024 : window.innerWidth
+      const viewportHeight = typeof window === 'undefined' ? 768 : window.innerHeight
+      const rect = selection.rect
+      const anchorRight = typeof rect.right === 'number' ? rect.right : rect.x + (rect.width || 0)
+      const anchorBottom = typeof rect.bottom === 'number' ? rect.bottom : rect.y + (rect.height || 0)
+      const left = Math.min(Math.max(8, anchorRight + 4), Math.max(8, viewportWidth - 56))
+      let top = anchorBottom + 6
+      if (top + 28 > viewportHeight - 8) top = Math.max(8, rect.y - 34)
+      aiButton = (
+        <button
+          type="button"
+          className="dsh-simple-office-ai-button"
+          style={{ left: `${left}px`, top: `${top}px` }}
+          aria-label={t('ai.buttonAria')}
+          title={t('ai.buttonAria')}
+          aria-haspopup="dialog"
+          onPointerDown={(event) => { if (event.pointerType === 'mouse') event.preventDefault() }}
+          onMouseDown={(event) => { event.preventDefault() }}
+          onClick={openDialog}
+        >
+          {t('ai.buttonLabel')}
+        </button>
+      )
+    }
+
+    let dialogNode = null
+    if (dialog) {
+      dialogNode = (
+        <div
+          ref={layerRef}
+          className="dsh-simple-office-ai-layer"
+          role="presentation"
+          onKeyDownCapture={handleLayerKeyDown}
+        >
+          <div
+            className="dsh-simple-office-ai-mask"
+            aria-hidden="true"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) closeDialog(true)
+            }}
+          />
+          <div
+            className="dsh-simple-office-ai-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+          >
+            <div className="dsh-simple-office-ai-header">
+              <h2 id={titleId} className="dsh-simple-office-ai-title">{t('ai.dialogTitle')}</h2>
+              <button
+                type="button"
+                className="dsh-simple-office-ai-close"
+                aria-label={t('ai.dialogClose')}
+                onClick={() => closeDialog(true)}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+            <p className="dsh-simple-office-ai-source">
+              <span>{t('ai.sourceFile')}</span>
+              {dialog.filePath || dialog.fileName}
+            </p>
+            <p className="dsh-simple-office-ai-meta">
+              {t('ai.selectedText')} · {dialog.originalLength} {t('ai.charUnit')}
+            </p>
+            <pre className="dsh-simple-office-ai-quote">{dialog.text}</pre>
+            {dialog.truncated ? (
+              <p className="dsh-simple-office-ai-hint">{t('ai.truncatedNotice')}</p>
+            ) : null}
+            <label className="dsh-simple-office-ai-label" htmlFor={textareaId}>
+              {t('ai.instructionLabel')}
+            </label>
+            <textarea
+              id={textareaId}
+              ref={textareaRef}
+              className="dsh-simple-office-ai-textarea"
+              rows={4}
+              value={instruction}
+              placeholder={t('ai.instructionPlaceholder')}
+              onChange={(event) => {
+                setInstruction(event.target.value)
+                if (dialogError !== '') setDialogError('')
+              }}
+            />
+            {dialogError !== '' ? (
+              <p className="dsh-simple-office-ai-error" role="alert">{dialogError}</p>
+            ) : null}
+            <div className="dsh-simple-office-ai-footer">
+              <p className="dsh-simple-office-ai-hint">{t('ai.confirmHint')}</p>
+              <div className="dsh-simple-office-ai-actions">
+                <button
+                  type="button"
+                  className="dsh-simple-office-button outline"
+                  onClick={() => closeDialog(true)}
+                >
+                  {t('ai.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="dsh-simple-office-button primary"
+                  onClick={confirm}
+                  disabled={instruction.trim() === ''}
+                >
+                  {t('ai.confirm')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )
+    }
+
+    if (aiButton === null && dialogNode === null) return null
+    const dialogWithStyle = dialogNode === null ? null : (
+      <>
+        {/* Keep the plugin's classes styled if the document body unmounted with this dialog open. */}
+        <style data-dsh-simple-office="overlay">{shellCss}</style>
+        {dialogNode}
+      </>
+    )
+    return (
+      <>
+        {aiButton}
+        {dialogWithStyle === null ? null : (Portal === null ? dialogWithStyle : <Portal>{dialogWithStyle}</Portal>)}
+      </>
+    )
+  }
+
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({
     name: 'sidebar.right.tab.document',
     key: IMPL_ID,
     locale: NS,
   }, DocxDocumentBody)), 'dsh-simple-office: docx preview body')
+
+  ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+    name: 'conversation.composer.dock',
+    id: 'dsh-simple-office.composer-actions',
+    order: 900,
+  }, ComposerActionsBridge)), 'dsh-simple-office: composer actions bridge')
+
+  ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'dsh-simple-office.ai',
+    order: 100,
+    locale: NS,
+  }, AiOverlay)), 'dsh-simple-office: AI selection overlay')
 }

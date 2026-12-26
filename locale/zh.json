@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Simple Office",
-    "description": "在右侧栏用 DOCX Editor 打开、编辑 Word（.docx）文档并保存回原文件。文件在外部变化时会保留未保存的修改，由你选择重新加载或保留。"
+    "description": "在右侧栏用 DOCX Editor 打开、编辑并保存 Word（.docx）文档。选中文字后，可把只读引用和修改意见一起加入输入框，不会自动发送。"
   }
 }

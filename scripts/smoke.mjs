@@ -97,11 +97,14 @@ const ctx = {
   },
   slots: {
     inject(owner, callback) {
-      assert.equal(owner, 'sidebar.right.tab.document')
+      assert.ok(
+        ['sidebar.right.tab.document', 'conversation.composer.dock', 'shell.overlay'].includes(owner),
+        `unexpected slot owner ${owner}`,
+      )
       return callback()
     },
     register(options, component) {
-      slots.push({ options, component })
+      slots.push({ owner: options.name, options, component })
       return () => {}
     },
   },
@@ -109,7 +112,7 @@ const ctx = {
 }
 
 assert.doesNotThrow(() => plugin.apply(ctx))
-assert.equal(effects.length, 3, 'expected dictionaries, preview definition, and slot effects')
+assert.equal(effects.length, 5, 'expected dictionaries, preview definition, and three slot effects')
 assert.equal(dictionaries.length, 1)
 assert.equal(dictionaries[0].namespace, 'simpleOffice')
 for (const locale of ['en', 'zh']) {
@@ -127,11 +130,17 @@ assert.equal(definition.loading, 'renderer')
 assert.equal(definition.wrap, false)
 assert.equal(definition.title(), 'DOCX editor')
 
-assert.equal(slots.length, 1)
-assert.equal(slots[0].options.name, 'sidebar.right.tab.document')
-assert.equal(slots[0].options.key, definition.id)
-assert.equal(slots[0].options.locale, 'simpleOffice')
-assert.equal(typeof slots[0].component, 'function')
+assert.equal(slots.length, 3)
+const bodySlot = slots.find(slot => slot.owner === 'sidebar.right.tab.document')
+const composerSlot = slots.find(slot => slot.owner === 'conversation.composer.dock')
+const overlaySlot = slots.find(slot => slot.owner === 'shell.overlay')
+assert.ok(bodySlot && composerSlot && overlaySlot, 'missing one of the document/composer/overlay registrations')
+assert.equal(bodySlot.options.key, definition.id)
+assert.equal(bodySlot.options.locale, 'simpleOffice')
+assert.equal(typeof bodySlot.component, 'function')
+assert.equal(typeof composerSlot.component, 'function')
+assert.equal(typeof overlaySlot.component, 'function')
+assert.equal(overlaySlot.options.locale, 'simpleOffice')
 
 assert.deepEqual(
   { ...plugin.parseSessionFileAddress('dsh-resource://file/session/s1/notes/%E6%8A%A5%E5%91%8A.docx?x=1') },
@@ -139,6 +148,98 @@ assert.deepEqual(
 )
 assert.equal(plugin.parseSessionFileAddress('dsh-resource://file/absolute/tmp/a.docx'), null)
 assert.equal(plugin.parseSessionFileAddress('dsh-resource://file/session/s1'), null)
+
+// Composer insertion: atomic quote chip + editable instruction, never a submit.
+// The fake mirrors DSH's real selection behavior: captureInsertion returns the
+// retained composer range (possibly non-collapsed), and insertText replaces
+// its span. This proves we never delete selected draft text.
+const buildActions = (initialDraft, refuseQuote = false, selection = null) => {
+  let draft = initialDraft
+  let range = selection === null
+    ? { start: draft.length, end: draft.length }
+    : { start: selection.start, end: selection.end }
+  const calls = []
+  const spans = []
+  return {
+    calls,
+    spans,
+    draft: () => draft,
+    actions: {
+      captureInsertion() {
+        return { ...range, draftRev: calls.length }
+      },
+      insertQuote(text, summary) {
+        calls.push(['quote', text, summary])
+        if (refuseQuote) return false
+        const at = range.end
+        draft = draft.slice(0, at) + text + draft.slice(at)
+        range = { start: at + text.length, end: at + text.length }
+        return true
+      },
+      insertText(text, span) {
+        calls.push(['text', text])
+        spans.push(span)
+        draft = draft.slice(0, span.start) + text + draft.slice(span.end)
+        range = { start: span.start + text.length, end: span.start + text.length }
+        return true
+      },
+    },
+  }
+}
+const quoteSummary = { label: 'Quote', title: 'a.docx', detail: 'Selected text · 5 characters', body: 'hello' }
+{
+  const fixture = buildActions('')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
+    quote: '[Source file: a.docx]\nhello', summary: quoteSummary, instruction: 'make it shorter',
+  }), true)
+  assert.deepEqual(fixture.calls[0], ['quote', '[Source file: a.docx]\nhello', quoteSummary])
+  assert.deepEqual(fixture.calls[1], ['text', ' make it shorter'])
+  assert.equal(fixture.draft(), '[Source file: a.docx]\nhello make it shorter')
+}
+{
+  const fixture = buildActions('existing draft')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
+    quote: 'hello', summary: quoteSummary, instruction: 'tighten',
+  }), true)
+  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'quote', 'text'])
+  assert.deepEqual(fixture.calls[0], ['text', '\n'])
+  assert.equal(fixture.draft(), 'existing draft\nhello tighten')
+}
+{
+  // A retained non-collapsed selection must survive; only the insertion point
+  // after the selection is extended.
+  const fixture = buildActions('keep this', false, { start: 0, end: 4 })
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
+    quote: 'hello', summary: quoteSummary, instruction: 'tighten',
+  }), true)
+  assert.equal(fixture.draft(), 'keep\nhello tighten this')
+  assert.ok(fixture.spans.length > 0)
+  assert.ok(fixture.spans.every(span => span.start === span.end), 'insertText reused a non-collapsed selection')
+  assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
+}
+{
+  // The same guarantee holds on the plain-text fallback when insertQuote refuses.
+  const fixture = buildActions('keep this', true, { start: 0, end: 4 })
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
+    quote: 'hello', summary: quoteSummary, instruction: 'tighten',
+  }), true)
+  assert.equal(fixture.draft(), 'keep\n> hello\ntighten this')
+  assert.ok(fixture.spans.every(span => span.start === span.end), 'fallback insertText reused a non-collapsed selection')
+}
+{
+  const fixture = buildActions('', true)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
+    quote: '[Source]\nhello', summary: quoteSummary, instruction: 'tighten',
+  }), true)
+  assert.equal(fixture.calls.filter(call => call[0] === 'quote').length, 1)
+  assert.equal(fixture.draft(), '> [Source]\n> hello\ntighten')
+}
+{
+  const fixture = buildActions('')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, { quote: 'hello', instruction: '   ' }), false)
+  assert.equal(fixture.calls.length, 0)
+}
+assert.equal(plugin.appendQuoteToComposer(null, { quote: 'hello', instruction: 'tighten' }), false)
 
 // Also evaluate the lazy chunk in a browser-like global sandbox. This verifies
 // its registration format, host externals, and module evaluation without

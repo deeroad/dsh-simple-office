@@ -1,13 +1,13 @@
 # dsh-simple-office 设计
 
-> 状态：阶段一（右侧栏打开）与阶段二（编辑、保存）已实现；阶段三是设计，尚未实现。
+> 状态：三个阶段均已实现：右侧栏打开、编辑与保存、选区 AI 引用。后续工作主要是字体支持和其他 Office 格式。
 > 本文代替最初基于 Univer 的方案；当前选型为 [EigenPal DOCX Editor](https://github.com/eigenpal/docx-editor)。
 
 ## 1. 目标与范围
 
 **目标**：在 DSH 右侧栏中打开 AI 生成或工作区里的 Word（`.docx`）文档，支持直接查看、编辑，并从选区向输入框追加“引用 + 修改意见”，可多次累积后一次发送。
 
-**已实现**：`.docx` 的右侧栏打开、编辑与保存。**后续**：阶段三的选区引用。
+**已实现**：`.docx` 的右侧栏打开、编辑、保存，以及选区 → AI 意见 → 输入框回填。**后续**：字体支持与其他 Office 格式。
 
 **暂不做**：`.xlsx`、`.pptx`、PDF、多人协作、批注/修订（DOCX Editor 的 Pro 模块）、导出 PDF。
 
@@ -70,33 +70,46 @@
   - 编辑器仍使用 `fonts={[]}`，所以带嵌入字体的文档在保存时可能受字体回退影响（内容保留，布局可能与 Word 不同）。
 - 验证重点：编辑保存后重新打开、含图片/表格/分页/中文的文档、只读策略拒绝、外部修改后的 stale、保存期间继续编辑、切换查看器前保存。
 
-## 5. 阶段三：选区 → AI 对话框 → 回填输入框（设计）
+## 5. 阶段三：选区 → AI 对话框 → 回填输入框（已实现）
 
-引用逻辑参考 `dsh-sidebar-quote`，但不复用它对 DOM `.textLayer` 的选区捕获（DOCX Editor 的文档内容不是普通 DOM 选区）。
+选区读取使用 DOCX Editor 的 Editor facade，不依赖 DOM 选区：
 
-- 选区读取（DOCX Editor Core 的 `Editor` facade，均在 `@docx-editor.dev/core` 中）：
-  - `getSelectionRange()`：选区锚点/焦点（段落 id + 偏移）和所在 story；
-  - `query({ type: 'selectedText' })` 或按范围读取 `getParagraphText(blockId)`：引用正文；
-  - `getCaretRect()` / `getSelectionPlacement()`：选区在视口中的位置，用于把按钮放在选区旁边；
-  - 通过 `selectionChange` 事件更新按钮状态；没有有效选区或选区折叠时隐藏按钮。
-- 交互：
-  1. 选中一段文字后，在选区旁浮出“AI”按钮（选中态在 pointerdown 时先快照，点击按钮不能丢选区）。
-  2. 点击打开对话框：显示将引用的内容预览、来源文件和位置，输入框填写修改意见。
-  3. 点击“加入输入框”（不叫发送）：只追加到当前会话输入框草稿，不调用 submit。
-- 组合输入框：
-  - 在 `conversation.composer.dock` 放置一个 headless bridge，捕获当前会话的 `inputActions`（与 `dsh-sidebar-quote` 相同做法，因为根级槽拿不到它）。
-  - 用 `captureInsertion()`、`insertQuote(text, summary)`、`insertText(text, span)` 追加：
-    - `text` 是模型能读到、发送后变成 Markdown blockquote 的完整内容，必须包含来源文件路径与位置，例如 `[demo.docx] 第 3 段` 和原文；
-    - `summary` 只控制输入框里的紧凑显示（`label`/`title`/`detail`/`body`），不改变发送内容；
-    - 用户意见作为引用后的普通可编辑文字。
-  - 多次执行时按“引用 + 意见”为一组追加，组间换行；不清空已有草稿，不调用 `setDraft`。
-  - 超长选区按 8000 字符截断，并在对话框中提示；插入失败（输入框正处于提交/锁定状态）要给出提示而不是静默失败。
-- 按钮与对话框的挂载：放在根级 `shell.overlay` 槽（由本插件共享状态驱动），避免右侧栏全屏或窄容器裁切；样式只用 DSH 主题变量。
-- 后续如果支持其他格式，再把选区提取封装成按文档类型分派的适配层；本阶段只处理 `.docx`。
+- 在 `DocxEditor.Root` 内放一个不渲染界面的 `SelectionWatcher`，通过 `useDocxEditor()` + `useEditorEvent('selectionChange')` 把每次选区变化交给主组件。
+- 主组件用 `getSelectionRange()` 判断是否折叠，用 `query({ type: 'selectedText' })` 取原文，用 `getCaretRect()` 取选区光标端的矩形（反向选区时为选区起点）；空选区、折叠选区或读取失败会清除发布。
+- 发布内容包含当前 Session、文件路径/文件名、组件 owner id、选区文字、原始长度、截断标记和 client 坐标。owner id 防止旧标签页的清理误删新选区。
+- 标签页隐藏、view/editor 不可用、组件卸载或用户滚动时清除选区；新的 `selectionChange` 会再次发布。选区超过 8000 字符时只保存前 8000 字符，并保留原始长度供提示。
+
+交互：
+
+1. 有有效选区且该 Session 的输入框 action 已就绪时，`shell.overlay` 槽中的根级组件在选区光标端（`getCaretRect` 右下角；反向选区时是选区起点）显示 AI 悬浮按钮；找不到输入框时按钮不显示，输入框挂载后随 store 更新出现。
+2. 点击按钮打开对话框；按钮在 pointerdown/mousedown 阻止鼠标按下造成的编辑器失焦，选区快照存进对话框状态，不依赖之后的焦点变化。
+3. 对话框通过 `useDocumentPortal()` 渲染，包含来源文件、选区字符数、选区预览、意见 textarea、取消/加入输入框按钮。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
+4. 意见为空时“加入输入框”禁用；确认只调用输入框 action，不调用 `submit()`。
+
+组合输入框：
+
+- 在 `conversation.composer.dock` 放一个 headless 桥接组件，按 `sessionId` 把当前会话的 `inputActions` 写入插件共享 store；卸载时只移除自己写入的那份。根级 overlay 因此能按选区所属 Session 找到对应输入框。
+- `appendQuoteToComposer(actions, { quote, summary, instruction })` 的顺序与 `dsh-sidebar-quote` 一致：
+  1. 插入点之前已有内容或存在非折叠选区时，先用折叠 span 在选区末尾插入 `\n` 分组，不替换被选中的草稿文字；
+  2. `insertQuote(quote, summary)` 写入原子引用：`quote` 是模型最终看到的正文（`[来源文件：<path>]\n<选区>`，截断时追加说明），`summary` 只控制输入框中的紧凑卡片（`label`/`title`/`detail`/`body`）；
+  3. 重新 `captureInsertion()` 并折叠到选区末尾后用 `insertText(" " + instruction, span)` 把意见作为普通可编辑文字写在引用后面，失败最多重试三次；
+  4. 若 `insertQuote` 被拒绝（例如输入框处于命令或提交锁定），降级为普通 Markdown 引用文本 + 意见，内容不丢；
+  5. 不调用 `submit()`，不使用 `setDraft()`，不覆盖已有草稿。
+- 插入位置遵循 DSH 的 `insertQuote` 语义：输入框当前光标/选区末尾，而不是插件可指定的草稿最末尾；确认后光标停在本组末尾，因此连续确认会按顺序累积。
+- 每次确认成功后清除该 owner 的选区发布，用户可重新选择下一段继续追加；取消时保留选区。
+- 输入框尚未就绪或写入失败时在对话框内显示错误，不静默失败。
+
+已知限制：
+
+- AI 按钮只在有有效选区、标签页可见、当前 Session 输入框桥已挂载时出现；滚动编辑器会先隐藏按钮，需要重新选择。
+- 引用正文包含来源文件和选中文字，但不含段落编号等位置信息。
+- 引用不一定写入整段草稿的最末尾；若输入框当前光标位于草稿中间，新内容会落在该光标/选区末尾。
+- 引用写入成功但意见文字连续插入失败时，只在控制台记录，意见需要手动补上。
+- 目前仅处理 `.docx` 文档；如果以后支持其他格式，再把选区提取封装成按文档类型分派的适配层。
 
 ## 6. 验证方式
 
 - 静态：`npm run check` 校验包清单、本地化 JSON、图标、产物语法、模块注册格式、懒加载 chunk 引用。
-- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、槽注册，并评估懒加载 chunk 的模块导出。
+- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册，并评估懒加载 chunk 的模块导出；同时验证 `appendQuoteToComposer` 的引用与意见写入、已有草稿分组、拒绝 quote 时的纯文本降级和空意见拒绝。
 - 冒烟（Host）：`node scripts/smoke-host.mjs` 用假 Session、文件系统和策略调用保存路由，覆盖成功写入、`stale`、只读拒绝、非 `.docx`、目录目标、缺失 Session 和无效 DOCX 字节。
-- 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览已在真实页面验证；阶段二的编辑、保存、冲突和自动刷新交互仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。
+- 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览和阶段二的编辑/保存已在真实页面验证；阶段三的选区、AI 对话框、输入框回填和冲突提示仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。
