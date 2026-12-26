@@ -1,6 +1,6 @@
 /** Copy for the right-sidebar DOCX editor and its save/conflict states. */
 export const zh = {
-  'renderer.title': 'DOCX 编辑器',
+  'renderer.title': 'Simple Office',
   'docx.loading': '正在打开文档…',
   'docx.loadingEditor': '正在加载编辑器…',
   'docx.readFailedTitle': '无法读取文档',
@@ -52,7 +52,7 @@ export const zh = {
 }
 
 export const en = {
-  'renderer.title': 'DOCX editor',
+  'renderer.title': 'Simple Office',
   'docx.loading': 'Opening document…',
   'docx.loadingEditor': 'Loading the editor…',
   'docx.readFailedTitle': "Couldn't read the document",

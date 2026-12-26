@@ -29,7 +29,7 @@
 行为：
 
 1. 点击 `.docx` 交付文件或链接，DSH 打开右侧栏文档预览。
-2. 文档预览按优先级选中 `DOCX editor` 渲染器；`sidebar.right.tab.document` 挂载本插件组件。
+2. 文档预览按优先级选中 `Simple Office` 渲染器；`sidebar.right.tab.document` 挂载本插件组件。
 3. 组件以 `loading: 'renderer'` 读取文件：
    - 读取成功：调用 `content.loaded(version)`，把 `Uint8Array` 交给 `DocxEditor`；
    - 读取失败：调用 `content.failed()`，显示本地化的错误和重试按钮，重试调用 `content.reload()`；

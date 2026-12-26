@@ -137,7 +137,7 @@ assert.deepEqual([...definition.binaryExtensions], ['docx'])
 assert.equal(definition.priority, 'extension')
 assert.equal(definition.loading, 'renderer')
 assert.equal(definition.wrap, false)
-assert.equal(definition.title(), 'DOCX editor')
+assert.equal(definition.title(), 'Simple Office')
 
 assert.equal(slots.length, 3)
 const bodySlot = slots.find(slot => slot.owner === 'sidebar.right.tab.document')
