@@ -882,7 +882,7 @@ export function apply(ctx) {
       setDialog(null)
     }
 
-    const confirm = () => {
+    const confirm = (sendNow = false) => {
       if (!dialog) return
       const composerActions = ai.actionsFor(dialog.sessionId)
       if (!composerActions) {
@@ -905,6 +905,13 @@ export function apply(ctx) {
       if (!inserted) {
         setDialogError(t('ai.insertFailed'))
         return
+      }
+      if (sendNow && typeof composerActions.submit === 'function') {
+        try {
+          composerActions.submit()
+        } catch (error) {
+          console.error('[dsh-simple-office] submitting the composer failed', error)
+        }
       }
       ai.clearSelection(dialog.owner)
       restoreFocusRef.current = false
@@ -1068,6 +1075,14 @@ export function apply(ctx) {
                   disabled={instruction.trim() === ''}
                 >
                   {t('ai.confirm')}
+                </button>
+                <button
+                  type="button"
+                  className="dsh-simple-office-button primary"
+                  onClick={() => { confirm(true) }}
+                  disabled={instruction.trim() === '' || typeof ai.actionsFor(dialog.sessionId)?.submit !== 'function'}
+                >
+                  {t('ai.sendNow')}
                 </button>
               </div>
             </div>

@@ -118,6 +118,11 @@ assert.equal(dictionaries[0].namespace, 'simpleOffice')
 for (const locale of ['en', 'zh']) {
   assert.ok(dictionaries[0].dicts[locale], `missing ${locale} dictionary`)
 }
+assert.equal(dictionaries[0].dicts.zh['ai.buttonLabel'], 'AI编辑')
+assert.equal(dictionaries[0].dicts.zh['ai.dialogTitle'], 'AI编辑')
+assert.equal(dictionaries[0].dicts.zh['ai.sendNow'], '立即发送')
+assert.equal(dictionaries[0].dicts.zh['ai.confirm'], '加入输入框')
+assert.equal(dictionaries[0].dicts.en['ai.sendNow'], 'Send now')
 assert.equal(boundNamespace, 'simpleOffice')
 
 assert.equal(definitions.length, 1)
