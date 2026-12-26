@@ -237,14 +237,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  height: 28px;
+  gap: 5px;
+  min-width: 56px;
+  height: 30px;
   padding: 0 11px;
-  border: 0;
+  border: 1.5px solid #4b7bff;
   border-radius: 999px;
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
-  box-shadow: var(--dsw-elevation-prominent, 0 4px 12px rgba(0, 0, 0, 0.18));
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 0 0 2px rgba(75, 123, 255, 0.28), 0 4px 14px rgba(0, 0, 0, 0.18);
   font-family: var(--dsw-font, sans-serif);
   font-size: 12px;
   font-weight: 600;
@@ -256,14 +257,23 @@
   touch-action: manipulation;
 }
 
+.dsh-simple-office-ai-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #111111;
+}
+
 @media (hover: hover) {
   .dsh-simple-office-ai-button:hover {
-    background: var(--dsw-alias-button-primary-hover);
+    background: #f5f8ff;
+    border-color: #2f63f5;
+    box-shadow: 0 0 0 3px rgba(75, 123, 255, 0.38), 0 6px 16px rgba(0, 0, 0, 0.2);
   }
 }
 
 .dsh-simple-office-ai-button:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-selected);
+  outline: 2px solid #4b7bff;
   outline-offset: 2px;
 }
 
