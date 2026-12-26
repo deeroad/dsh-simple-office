@@ -925,9 +925,6 @@ export function apply(ctx) {
     const previousFocusRef = React.useRef(null)
     const restoreFocusRef = React.useRef(false)
     const titleId = React.useId()
-    const textareaId = React.useId()
-    const applyFileLabelId = React.useId()
-    const applyFileGroupName = React.useId()
 
     const selection = snapshot.selection
     const actions = selection === null ? undefined : ai.actionsFor(selection.sessionId)
@@ -1129,24 +1126,27 @@ export function apply(ctx) {
               </button>
             </div>
             <p className="dsh-simple-office-ai-source">
-              <span>{t('ai.sourceFile')}</span>
-              {dialog.filePath || dialog.fileName}
+              <span className="dsh-simple-office-ai-source-path">
+                {dialog.filePath || dialog.fileName}
+              </span>
+              <label className="dsh-simple-office-ai-checkbox">
+                <input
+                  type="checkbox"
+                  checked={applyFile}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                    setApplyFile(next)
+                    writeApplyFilePreference(next)
+                  }}
+                />
+                <span>{t('ai.applyFileLabel')}</span>
+              </label>
             </p>
-            <p className="dsh-simple-office-ai-meta">
-              {t('ai.selectedText')} · {dialog.originalLength} {t('ai.charUnit')}
-            </p>
-            <pre className="dsh-simple-office-ai-quote">{dialog.text}</pre>
-            {dialog.truncated ? (
-              <p className="dsh-simple-office-ai-hint">{t('ai.truncatedNotice')}</p>
-            ) : null}
-            <label className="dsh-simple-office-ai-label" htmlFor={textareaId}>
-              {t('ai.instructionLabel')}
-            </label>
             <textarea
-              id={textareaId}
               ref={textareaRef}
               className="dsh-simple-office-ai-textarea"
               rows={4}
+              aria-label={t('ai.instructionPlaceholder')}
               value={instruction}
               placeholder={t('ai.instructionPlaceholder')}
               onChange={(event) => {
@@ -1158,39 +1158,6 @@ export function apply(ctx) {
               <p className="dsh-simple-office-ai-error" role="alert">{dialogError}</p>
             ) : null}
             <div className="dsh-simple-office-ai-footer">
-              <div
-                className="dsh-simple-office-ai-apply-file"
-                role="radiogroup"
-                aria-labelledby={applyFileLabelId}
-              >
-                <span id={applyFileLabelId} className="dsh-simple-office-ai-apply-label">
-                  {t('ai.applyFileLabel')}
-                </span>
-                <label className="dsh-simple-office-ai-radio">
-                  <input
-                    type="radio"
-                    name={applyFileGroupName}
-                    checked={applyFile}
-                    onChange={() => {
-                      setApplyFile(true)
-                      writeApplyFilePreference(true)
-                    }}
-                  />
-                  <span>{t('ai.yes')}</span>
-                </label>
-                <label className="dsh-simple-office-ai-radio">
-                  <input
-                    type="radio"
-                    name={applyFileGroupName}
-                    checked={!applyFile}
-                    onChange={() => {
-                      setApplyFile(false)
-                      writeApplyFilePreference(false)
-                    }}
-                  />
-                  <span>{t('ai.no')}</span>
-                </label>
-              </div>
               <div className="dsh-simple-office-ai-actions">
                 <button
                   type="button"

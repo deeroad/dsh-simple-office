@@ -85,16 +85,16 @@
 
 1. 有有效选区且该 Session 的输入框 action 已就绪时，`shell.overlay` 槽中的根级组件在选区光标端（`getCaretRect` 右下角；反向选区时是选区起点）显示 **AI编辑** 悬浮按钮（白底浅灰描边、小圆角、黑色文字，前面带聊天气泡图标）；找不到输入框时按钮不显示，输入框挂载后随 store 更新出现。
 2. 点击按钮打开对话框；按钮在 pointerdown/mousedown 阻止鼠标按下造成的编辑器失焦，选区快照存进对话框状态，不依赖之后的焦点变化。
-3. 对话框标题为 **AI编辑**，通过 `useDocumentPortal()` 渲染，包含来源文件、选区字符数、选区预览、意见 textarea，以及左下角的「是否应用文件」单选组（是/否）和取消/加入输入框/立即发送按钮。单选项写入 `localStorage` 自动记住上次选择；默认「是」。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
+3. 对话框标题为 **AI编辑**，通过 `useDocumentPortal()` 渲染，只保留：来源文件路径（路径末尾带「是否引用」checkbox）、无标签意见 textarea（占位提示「说说你想怎么修改」）、错误提示，以及取消/加入输入框/立即发送按钮。不再显示「来源文件：」前缀、选区标题/字符数/内容预览、「希望 AI 怎么修改？」标签。checkbox 写入 `localStorage` 自动记住上次选择；默认勾选。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
 4. 意见为空时“加入输入框”与“立即发送”都禁用；“加入输入框”只调用插入 action，不调用 `submit()`；“立即发送”在插入成功后调用 `submit()`，提交的是输入框当前全部内容（含之前累积的引用与草稿）。
-5. 选「否」时不写 `[来源文件：…]` 行；选「是」时同一草稿（同一消息）最多写一次。composer 桥接组件用 `useInput` 读取草稿并存入共享 store，确认时若草稿已含来源标记则跳过来源行，后续追加不会重复引用。
+5. checkbox 不勾选时不写 `[来源文件：…]` 行；勾选时同一草稿（同一消息）最多写一次。composer 桥接组件用 `useInput` 读取草稿并存入共享 store，确认时若草稿已含来源标记则跳过来源行，后续追加不会重复引用。
 
 组合输入框：
 
 - 在 `conversation.composer.dock` 放一个 headless 桥接组件，按 `sessionId` 把当前会话的 `inputActions` 与当前草稿写入插件共享 store；卸载时只移除自己写入的那份。根级 overlay 因此能按选区所属 Session 找到对应输入框，并判断同一消息是否已经写过来源文件。
 - `appendQuoteToComposer(actions, { source, text, summary, instruction, instructionPrefix, truncatedNotice })` 的顺序与 `dsh-sidebar-quote` 一致：
   1. 插入点之前已有内容或存在非折叠选区时，先用折叠 span 在选区末尾插入 `\n` 分组，不替换被选中的草稿文字；
-  2. 仅当调用方传入非空 `source` 时，先用 `insertText` 写入 `[来源文件：<path>]\n` 作为普通文字行；调用方根据「是否应用文件」及草稿是否已有来源标记决定是否传入；
+  2. 仅当调用方传入非空 `source` 时，先用 `insertText` 写入 `[来源文件：<path>]\n` 作为普通文字行；调用方根据「是否引用」checkbox 及草稿是否已有来源标记决定是否传入；
   3. `insertQuote(text, summary)` 只把纯选区原文写入原子引用块，`summary` 只控制输入框中的紧凑卡片（`label`/`title`/`detail`/`body`）；
   4. 重新 `captureInsertion()` 并折叠到选区末尾后用 `insertText("\n修改意见：" + instruction, span)` 把带标签的意见写在引用块外，失败最多重试三次；
   5. 若 `insertQuote` 被拒绝（例如输入框处于命令或提交锁定），降级为普通 Markdown 引用文本 + 意见，内容不丢；
