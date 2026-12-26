@@ -420,6 +420,25 @@ export function apply(ctx) {
         return
       }
       const truncated = normalized.length > AI_QUOTE_LIMIT
+      const retain = typeof instance.retainSelection === 'function'
+        ? () => {
+            try {
+              return instance.retainSelection()
+            } catch (error) {
+              console.error('[dsh-simple-office] retaining the selection failed', error)
+              return null
+            }
+          }
+        : null
+      const release = typeof instance.releaseSelection === 'function'
+        ? (pin) => {
+            try {
+              instance.releaseSelection(pin)
+            } catch (error) {
+              console.error('[dsh-simple-office] releasing the selection failed', error)
+            }
+          }
+        : null
       ai.setSelection({
         owner: context.owner,
         sessionId: context.sessionId,
@@ -429,6 +448,8 @@ export function apply(ctx) {
         originalLength: normalized.length,
         truncated,
         rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left },
+        retain,
+        release,
       })
     }, [])
 
@@ -924,10 +945,21 @@ export function apply(ctx) {
     const textareaRef = React.useRef(null)
     const previousFocusRef = React.useRef(null)
     const restoreFocusRef = React.useRef(false)
+    const selectionPinRef = React.useRef(null)
     const titleId = React.useId()
 
     const selection = snapshot.selection
     const actions = selection === null ? undefined : ai.actionsFor(selection.sessionId)
+
+    // A pinned selection keeps the original highlight visible while the dialog's
+    // textarea has focus, so the user can still see what they are editing.
+    const releaseSelectionPin = React.useCallback(() => {
+      const held = selectionPinRef.current
+      selectionPinRef.current = null
+      if (held && typeof held.selection.release === 'function') held.selection.release(held.pin)
+    }, [])
+
+    React.useEffect(() => () => { releaseSelectionPin() }, [releaseSelectionPin])
 
     React.useEffect(() => {
       if (!dialog) return undefined
@@ -951,6 +983,9 @@ export function apply(ctx) {
 
     const openDialog = () => {
       if (!selection || !actions) return
+      releaseSelectionPin()
+      const pin = typeof selection.retain === 'function' ? selection.retain() : null
+      selectionPinRef.current = pin === null || pin === undefined ? null : { selection, pin }
       setInstruction('')
       setDialogError('')
       restoreFocusRef.current = false
@@ -958,6 +993,7 @@ export function apply(ctx) {
     }
 
     const closeDialog = (restoreFocus) => {
+      releaseSelectionPin()
       restoreFocusRef.current = restoreFocus
       setDialogError('')
       setDialog(null)
@@ -1005,6 +1041,7 @@ export function apply(ctx) {
           console.error('[dsh-simple-office] submitting the composer failed', error)
         }
       }
+      releaseSelectionPin()
       ai.clearSelection(dialog.owner)
       restoreFocusRef.current = false
       setDialog(null)
