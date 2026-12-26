@@ -10,7 +10,7 @@ import { DocxEditor, LocaleProvider, useDocxEditor, useEditorEvent } from '@docx
 import { en } from '@docx-editor.dev/i18n/en'
 import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
-import { MinimalMenubar } from './menubar.jsx'
+import { MinimalMenubar, ZoomControl, useStableInitialZoom } from './menubar.jsx'
 
 /** One stable empty font list: browser measurement, no packaged font files yet. */
 const EMPTY_FONTS = []
@@ -24,6 +24,12 @@ function SelectionWatcher({ onSelectionChange }) {
   useEditorEvent('selectionChange', () => {
     if (editor && typeof onSelectionChange === 'function') onSelectionChange(editor)
   })
+  return null
+}
+
+/** Pin the initial fit-to-width scale once; later changes are user-driven only. */
+function ZoomInitializer() {
+  useStableInitialZoom()
   return null
 }
 
@@ -66,12 +72,14 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
           >
             <MinimalMenubar locale={locale} onSave={onSave} canSave={canSave} />
             <SelectionWatcher onSelectionChange={onSelectionChange} />
+            <ZoomInitializer />
             <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
               <DocxEditor.Content />
               <DocxEditor.HyperLink />
               <DocxEditor.ContextMenu />
             </DocxEditor.Viewport>
             <DocxEditor.OpenFailure />
+            <ZoomControl locale={locale} />
           </DocxEditor.Root>
         </LocaleProvider>
       </div>

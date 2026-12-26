@@ -23,6 +23,7 @@
 }
 
 .dsh-simple-office-editor-host {
+  position: relative;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -782,4 +783,63 @@
   .dsh-simple-office-editor-host .dsh-so-select--style {
     display: none;
   }
+}
+
+/* Bottom-right zoom pill: fit width, −, 100%, +. */
+.dsh-simple-office-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 2px 6px;
+  border: 1px solid var(--doc-border, #e5e7eb);
+  border-radius: 999px;
+  background: var(--doc-surface, #fff);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  color: var(--doc-text, #222);
+  font: 400 12px/1 var(--doc-font-ui, sans-serif);
+  white-space: nowrap;
+}
+
+.dsh-simple-office-zoom button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dsh-simple-office-zoom button:hover:not(:disabled) {
+  background: var(--doc-bg-hover, #f2f3f5);
+}
+
+.dsh-simple-office-zoom button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dsh-simple-office-zoom button:focus-visible {
+  outline: 2px solid var(--doc-focus-ring, #4472c4);
+  outline-offset: 1px;
+}
+
+.dsh-simple-office-zoom-btn {
+  width: 24px;
+}
+
+.dsh-simple-office-zoom-value {
+  min-width: 44px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
 }

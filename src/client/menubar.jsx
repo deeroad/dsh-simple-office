@@ -8,10 +8,12 @@
  */
 import * as React from 'react'
 import {
+  useDocxEditor,
   useEditorCommand,
   useEditorValueCommand,
   useFontFamily,
   useParagraphStyle,
+  useZoom,
 } from '@docx-editor.dev/react'
 
 const LABELS = {
@@ -46,6 +48,7 @@ const LABELS = {
     fontFamily: 'Font', fontSize: 'Size', paragraphStyle: 'Style',
     none: 'None', themeColors: 'Theme colors', standardColors: 'Standard colors',
     goTo: 'Go to bookmark', refreshToc: 'Refresh TOC',
+    fit: 'Fit width', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetZoom: 'Reset to 100%',
   },
 }
 
@@ -102,6 +105,7 @@ const ICONS = {
   painter: <Icon className="dsh-so-icon"><path d="m14 4 6 6-4 4-6-6 4-4Z" /><path d="m10 8-5 5 3 3 5-5" /><path d="m8 16-2 4 4-2" /></Icon>,
   link: <Icon className="dsh-so-icon"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1" /><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1" /></Icon>,
   more: <Icon className="dsh-so-icon"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none" /></Icon>,
+  fit: <Icon className="dsh-so-icon"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" /></Icon>,
 }
 
 function Dropdown({ label, icon, children, align = 'start', className = '' }) {
@@ -435,6 +439,81 @@ export function MinimalMenubar({ locale, onSave, canSave }) {
         <MenuRow label={labels.refreshToc} slot="insert.refreshToc" />
         <MenuRow label={labels.goTo} slot="insert.goToBookmark" />
       </Dropdown>
+    </div>
+  )
+}
+
+/**
+ * Pin the initial auto fit-to-width zoom, then let only explicit user actions change it.
+ * DOCX Editor's `setZoom()` leaves fit mode, so a sidebar resize never rescales the page.
+ */
+export function useStableInitialZoom() {
+  const editor = useDocxEditor()
+  React.useEffect(() => {
+    if (!editor) return undefined
+    const frame = requestAnimationFrame(() => {
+      const fit = editor.getZoom()
+      if (Number.isFinite(fit) && fit > 0) editor.setZoom(fit)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [editor])
+}
+
+/** Bottom-right zoom pill: fit width, zoom out, percentage (reset to 100%), zoom in. */
+export function ZoomControl({ locale }) {
+  const labels = String(locale || 'zh').toLowerCase().startsWith('zh') ? LABELS.zh : LABELS.en
+  const editor = useDocxEditor()
+  const zoom = useZoom()
+  const fitWidth = () => {
+    zoom.fitToWidth()
+    // Leaving fit mode immediately pins the computed scale against future resizes.
+    const fitted = editor?.getZoom()
+    if (editor && Number.isFinite(fitted) && fitted > 0) editor.setZoom(fitted)
+  }
+  const percent = Number.isFinite(zoom.zoom) ? `${Math.round(zoom.zoom * 100)}%` : '100%'
+  return (
+    <div className="dsh-simple-office-zoom" role="group" aria-label={labels.fontSize}>
+      <button
+        type="button"
+        className="dsh-simple-office-zoom-btn"
+        title={labels.fit || 'Fit width'}
+        aria-label={labels.fit || 'Fit width'}
+        onMouseDown={noopMouseDown}
+        onClick={fitWidth}
+      >
+        {ICONS.fit}
+      </button>
+      <button
+        type="button"
+        className="dsh-simple-office-zoom-btn"
+        title={labels.zoomOut || 'Zoom out'}
+        aria-label={labels.zoomOut || 'Zoom out'}
+        disabled={!zoom.canZoomOut}
+        onMouseDown={noopMouseDown}
+        onClick={() => zoom.zoomOut()}
+      >
+        <span aria-hidden="true">−</span>
+      </button>
+      <button
+        type="button"
+        className="dsh-simple-office-zoom-value"
+        title={labels.resetZoom || 'Reset to 100%'}
+        onMouseDown={noopMouseDown}
+        onClick={() => zoom.reset()}
+      >
+        {percent}
+      </button>
+      <button
+        type="button"
+        className="dsh-simple-office-zoom-btn"
+        title={labels.zoomIn || 'Zoom in'}
+        aria-label={labels.zoomIn || 'Zoom in'}
+        disabled={!zoom.canZoomIn}
+        onMouseDown={noopMouseDown}
+        onClick={() => zoom.zoomIn()}
+      >
+        <span aria-hidden="true">+</span>
+      </button>
     </div>
   )
 }

@@ -7,7 +7,7 @@
 已实现：
 
 - 点击对话里的 `.docx` 交付卡片、文件链接或文件树条目，在 DSH 右侧栏打开文档。默认选中 **DOCX 编辑器** 渲染器；DSH 自带的 **Office** 预览仍保留在文档查看器下拉菜单里。
-- 编辑器上方是一条简约单行菜单栏，顺序为：**菜单 ▼ | 撤销 重做 清除格式 格式刷 | ⊕ 插入 ▼ | 正文 ▼ 字体 ▼ 字号 ▼ A⁺ A⁻ B I U ▼ 突出显示 字体颜色 链接 | ⋯ 更多**，白底浅描边、紧凑图标，文案跟随 DSH 中英文界面；文档固定以编辑模式打开，没有“编辑 / 建议 / 查看”切换。窄侧栏会自动把次要按钮收进「菜单 / 更多」。
+- 编辑器上方是一条简约单行菜单栏，顺序为：**菜单 ▼ | 撤销 重做 清除格式 格式刷 | ⊕ 插入 ▼ | 正文 ▼ 字体 ▼ 字号 ▼ A⁺ A⁻ B I U ▼ 突出显示 字体颜色 链接 | ⋯ 更多**，白底浅描边、紧凑图标，文案跟随 DSH 中英文界面；文档固定以编辑模式打开，没有“编辑 / 建议 / 查看”切换。窄侧栏会自动把次要按钮收进「菜单 / 更多」。右下角有缩放浮条：适应宽度、缩小、百分比（点击恢复 100%）、放大。文档打开时按当前宽度计算一次缩放比例并固定，之后调整侧栏宽度不会自动重排；只有手动点击缩放按钮或适应宽度图标才会改变比例。
 - 显式保存：点击 **保存** 按钮或按 `Ctrl+S` / `Cmd+S`，把修改写回原文件，不会自动保存。
 - 顶部细状态条显示 **已保存**、**未保存** 或 **保存中…**。保存进行中继续做的修改，仍会记为下一次保存的未保存内容。
 - 保存通过插件自己的鉴权 Host 路由完成；它遵循会话的 DSH 文件策略，并要求文件自打开或上次保存后没有被改动。如果文件已在磁盘上变化，保存会被拒绝，不会静默覆盖。
@@ -49,7 +49,7 @@ dsh plugin --profile web add <path-to-this-checkout>
 
 - **Client 入口**（`src/client/index.jsx` → `client.js`）：注册 `.docx` 文档渲染器以及 `sidebar.right.tab.document` 的正文组件。正文通过已有的授权 `workspaceFiles.readBytes` Remote 读取文件字节，懒加载编辑器 chunk，并在有未保存修改时让当前编辑器跨过预览的自动重载继续保留。
 - **懒加载编辑器 chunk**（`src/client/docx-editor.jsx` → `client.docx.js`）：打包 DOCX Editor 及其样式。`client.js` 保持很小；只有真正打开 `.docx` 时才下载编辑器引擎。React、React DOM 和 JSX runtime 来自 DSH 模块表，不会打包第二份 React。
-- **渲染**：`DocxEditor.Root` 组合简约菜单栏（`src/client/menubar.jsx`）、可滚动的 `Viewport`/`Content` 以及打开失败对话框。菜单栏通过 `useEditorCommand`、`useEditorValueCommand`、`useFontFamily`、`useParagraphStyle` 与文档状态同步，不使用 DOCX Editor 的默认工具栏与三态模式切换。Root 接收 `colorMode`、界面语言和编辑器回调；`editor.css` 在插件组件内渲染，卸载时移除。插件自己的样式使用 `.dsh-simple-office-*` 与 `.dsh-so-*` 类名，颜色取自 DOCX Editor 的 `--doc-*` 主题变量，随明暗模式变化。
+- **渲染与缩放**：`DocxEditor.Root` 组合简约菜单栏（`src/client/menubar.jsx`）、可滚动的 `Viewport`/`Content`、右下角缩放浮条以及打开失败对话框。打开文档时 `useStableInitialZoom()` 读取 DOCX Editor 的默认适应宽度比例并立即调用 `setZoom()` 固定；用户点「适应宽度」时也是先计算当前宽度再固定，因此不会随窗口或侧栏变化自动缩放。菜单栏通过 `useEditorCommand`、`useEditorValueCommand`、`useFontFamily`、`useParagraphStyle` 与文档状态同步，不使用 DOCX Editor 的默认工具栏与三态模式切换。Root 接收 `colorMode`、界面语言和编辑器回调；`editor.css` 在插件组件内渲染，卸载时移除。插件自己的样式使用 `.dsh-simple-office-*` 与 `.dsh-so-*` 类名，颜色取自 DOCX Editor 的 `--doc-*` 主题变量，随明暗模式变化。
 - **保存**：Host 半部（`index.js`）注册一个要求 owner 鉴权的 Connection 路由 `POST /api/simple-office/save`。它只接受已存在的普通 `.docx` 文件，校验活跃 Session 及其解析出的沙箱策略，检查 DOCX 文件签名，然后以 `replaceIfVersion` 版本保护调用 `ctx.fs.writeBytes` 写入字节。Client 发送 `editor.save()` 得到的字节，收到新文件版本后回报给预览，避免自动刷新把本次保存误认为外部变化。
 - **冲突**：文件变化时预览可能重建内容请求。只要存在未保存修改或保存正在进行，新的 revision 会被记下而不是替换编辑器；用户通过「保留/重新加载」提示条决定。过期保存会返回 `stale`，并进入同一提示条。
 - **AI 引用**：编辑器里的选区变化通过 DOCX Editor 的 `selectionChange` 事件传给主组件。AI 按钮由 `shell.overlay` 槽渲染，对话框通过文档 portal 显示；`conversation.composer.dock` 里的无界面桥接组件按会话捕获输入框 action。确认时用 `insertQuote` 写入只读引用，再用 `insertText` 紧跟可编辑意见；**加入输入框** 不调用 `submit()`，**立即发送** 随后调用 `submit()` 提交当前输入框；草稿已有内容时先插入换行分组。
