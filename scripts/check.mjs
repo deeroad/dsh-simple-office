@@ -1,6 +1,6 @@
 /** Static checks for the plugin package and its generated Client bundles. */
 import assert from 'node:assert/strict'
-import { access, readFile, stat } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
@@ -15,14 +15,14 @@ assert.equal(pkg.name, 'dsh-simple-office')
 assert.equal(pkg.type, 'module')
 assert.equal(pkg.exports['.'], './index.js')
 assert.equal(pkg.exports['./client'], './client.js')
-assert.equal(pkg.exports['./icon'], './icon.svg')
+assert.equal(pkg.exports['./icon'], './icon.png')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
 assert.equal(pkg.dsh.client.platform, 'web')
 assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-documentpreview'))
 assert.equal(pkg.engines.dsh, '^0.3.0-rc.4')
 
 for (const name of [
-  'index.js', 'client.js', 'client.docx.js', 'cordis.patch.yml', 'icon.svg',
+  'index.js', 'client.js', 'client.docx.js', 'cordis.patch.yml', 'icon.png',
   'locale/en.json', 'locale/zh.json', 'README.md', 'THIRD_PARTY_NOTICES.md', 'docs/DESIGN.md',
 ]) {
   assert.ok(await exists(name), `missing required file: ${name}`)
@@ -38,10 +38,11 @@ for (const locale of ['en', 'zh']) {
   assert.ok(data.meta.description.length < 600)
 }
 
-const icon = await read('icon.svg')
-assert.ok(icon.trimStart().startsWith('<svg'))
-assert.ok(!/<script|<foreignObject|on[a-z]+=/iu.test(icon), 'icon contains active content')
-assert.ok((await stat(file('icon.svg'))).size < 256 * 1024)
+const icon = await readFile(file('icon.png'))
+assert.equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'icon is not a PNG image')
+assert.equal(icon.readUInt32BE(16), 448, 'icon width changed unexpectedly')
+assert.equal(icon.readUInt32BE(20), 448, 'icon height changed unexpectedly')
+assert.ok(icon.length < 256 * 1024, 'icon exceeds DSH 256 KiB limit')
 
 const patch = await read('cordis.patch.yml')
 assert.ok(patch.includes('name: dsh-simple-office'))
