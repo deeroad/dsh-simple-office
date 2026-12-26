@@ -10,6 +10,7 @@ import { DocxEditor, LocaleProvider, useDocxEditor, useEditorEvent } from '@docx
 import { en } from '@docx-editor.dev/i18n/en'
 import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
+import { MinimalMenubar } from './menubar.jsx'
 
 /** One stable empty font list: browser measurement, no packaged font files yet. */
 const EMPTY_FONTS = []
@@ -40,9 +41,11 @@ function SelectionWatcher({ onSelectionChange }) {
  *   onReady: (editor: unknown) => void,
  *   onChange: (change: unknown) => void,
  *   onSelectionChange: (editor: unknown) => void,
+ *   onSave: () => void,
+ *   canSave: boolean,
  * }} props - Document bytes, host appearance/locale, and editor lifecycle callbacks.
  */
-export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange }) {
+export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, onSave, canSave }) {
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
@@ -61,10 +64,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             onReady={onReady}
             onChange={onChange}
           >
-            <DocxEditor.Toolbar>
-              {/* The sidebar is always an editing surface; hide the edit/suggest/view pill. */}
-              <DocxEditor.Toolbar.EditingMode hidden />
-            </DocxEditor.Toolbar>
+            <MinimalMenubar locale={locale} onSave={onSave} canSave={canSave} />
             <SelectionWatcher onSelectionChange={onSelectionChange} />
             <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
               <DocxEditor.Content />

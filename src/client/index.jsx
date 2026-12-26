@@ -700,6 +700,9 @@ export function apply(ctx) {
       void saveDocument()
     }
 
+    const canSave = dirty && !saving && !conflictBusy && !externalChange
+    const handleEditorSave = () => { void saveDocument() }
+
     let body
     if (view.phase === 'error') {
       const addressProblem = view.problem === 'address'
@@ -748,13 +751,15 @@ export function apply(ctx) {
             onReady={handleEditorReady}
             onChange={handleEditorChange}
             onSelectionChange={publishSelection}
+            onSave={handleEditorSave}
+            canSave={canSave}
           />
         </EditorErrorBoundary>
       )
     }
 
     const editorReady = view.phase === 'ready' && editor.phase === 'ready'
-    const saveDisabled = !dirty || saving || conflictBusy || externalChange
+    const saveDisabled = !canSave
     const handleScrollCapture = () => {
       ai.clearSelection(selectionOwnerId)
     }

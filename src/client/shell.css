@@ -23,6 +23,7 @@
 }
 
 .dsh-simple-office-editor-host {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -460,4 +461,325 @@
   justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
+}
+
+/* Minimal single-row formatting bar (styled after the reference ribbon).
+   Scoped under the editor host so none of these rules leak into the shell. */
+
+.dsh-simple-office-editor-host .dsh-so-menubar {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  margin: 6px 8px;
+  padding: 2px 6px;
+  border: 1px solid var(--doc-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--doc-surface, #fff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  color: var(--doc-text, #222);
+  font: 400 12px/1 var(--doc-font-ui, sans-serif);
+  white-space: nowrap;
+}
+
+.dsh-simple-office-editor-host .dsh-so-menubar *,
+.dsh-simple-office-editor-host .dsh-so-menubar *::before,
+.dsh-simple-office-editor-host .dsh-so-menubar *::after {
+  box-sizing: border-box;
+}
+
+.dsh-simple-office-editor-host .dsh-so-group-inline {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--doc-border, #e5e7eb);
+}
+
+.dsh-simple-office-editor-host .dsh-so-menu {
+  position: relative;
+  flex: none;
+}
+
+.dsh-simple-office-editor-host .dsh-so-trigger,
+.dsh-simple-office-editor-host .dsh-so-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dsh-simple-office-editor-host .dsh-so-trigger {
+  padding: 0 7px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-button {
+  width: 26px;
+  padding: 0;
+}
+
+.dsh-simple-office-editor-host .dsh-so-trigger:hover,
+.dsh-simple-office-editor-host .dsh-so-trigger.is-open,
+.dsh-simple-office-editor-host .dsh-so-button:hover:not(:disabled),
+.dsh-simple-office-editor-host .dsh-so-button.is-active {
+  background: var(--doc-bg-hover, #f2f3f5);
+}
+
+.dsh-simple-office-editor-host .dsh-so-button:disabled,
+.dsh-simple-office-editor-host .dsh-so-trigger:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dsh-simple-office-editor-host .dsh-so-trigger:focus-visible,
+.dsh-simple-office-editor-host .dsh-so-button:focus-visible,
+.dsh-simple-office-editor-host .dsh-so-row:focus-visible,
+.dsh-simple-office-editor-host .dsh-so-swatch:focus-visible {
+  outline: 2px solid var(--doc-focus-ring, #4472c4);
+  outline-offset: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-caret {
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.65;
+  margin-left: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-glyph {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.dsh-simple-office-editor-host .dsh-so-glyph--bold {
+  font-weight: 700;
+}
+
+.dsh-simple-office-editor-host .dsh-so-glyph--italic {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.dsh-simple-office-editor-host .dsh-so-glyph--underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-glyph--color {
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 #c00000;
+  padding-bottom: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-select > .dsh-so-trigger {
+  max-width: 112px;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+
+.dsh-simple-office-editor-host .dsh-so-select > .dsh-so-trigger > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-simple-office-editor-host .dsh-so-select--style > .dsh-so-trigger {
+  min-width: 58px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-select--font > .dsh-so-trigger {
+  min-width: 92px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-select--size > .dsh-so-trigger {
+  min-width: 52px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-split {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-split-main {
+  width: 22px;
+  position: relative;
+}
+
+.dsh-simple-office-editor-host .dsh-so-color-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-split-caret-wrap > .dsh-so-trigger {
+  width: 14px;
+  height: 26px;
+  padding: 0 2px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-split-caret-wrap > .dsh-so-trigger > span:first-of-type:empty {
+  display: none;
+}
+
+.dsh-simple-office-editor-host .dsh-so-underline-wrap > .dsh-so-trigger,
+.dsh-simple-office-editor-host .dsh-so-more > .dsh-so-trigger {
+  padding: 0 6px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 180px;
+  max-width: min(280px, calc(100vw - 20px));
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--doc-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--doc-surface, #fff);
+  box-shadow: var(--doc-shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.12));
+  color: var(--doc-text, #222);
+  text-align: start;
+  white-space: normal;
+}
+
+.dsh-simple-office-editor-host .dsh-so-dropdown--end {
+  left: auto;
+  right: 0;
+}
+
+.dsh-simple-office-editor-host .dsh-so-group-label {
+  padding: 6px 10px 2px;
+  color: var(--doc-text-muted, #888);
+  font-size: 11px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dsh-simple-office-editor-host .dsh-so-row:hover:not(:disabled) {
+  background: var(--doc-bg-hover, #f2f3f5);
+}
+
+.dsh-simple-office-editor-host .dsh-so-row[aria-checked='true'] {
+  color: var(--doc-primary, #1a73e8);
+  font-weight: 500;
+}
+
+.dsh-simple-office-editor-host .dsh-so-row:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.dsh-simple-office-editor-host .dsh-so-row-shortcut {
+  color: var(--doc-text-muted, #888);
+  font-size: 11px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--doc-border-light, #eceef1);
+}
+
+.dsh-simple-office-editor-host .dsh-so-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 22px);
+  gap: 4px;
+  padding: 6px 10px 8px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--doc-border, #d5d8dc);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.dsh-simple-office-editor-host .dsh-so-swatch.is-active {
+  outline: 2px solid var(--doc-primary, #1a73e8);
+  outline-offset: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-swatch--none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--doc-surface, #fff);
+  color: var(--doc-text-muted, #888);
+  font-size: 14px;
+}
+
+/* Progressively fold low-priority controls into 菜单 / 更多 on narrow sidebars. */
+@container (max-width: 640px) {
+  .dsh-simple-office-editor-host .dsh-so-steppers {
+    display: none;
+  }
+}
+
+@container (max-width: 540px) {
+  .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(3),
+  .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(4),
+  .dsh-simple-office-editor-host .dsh-so-link-btn {
+    display: none;
+  }
+  .dsh-simple-office-editor-host .dsh-so-more > .dsh-so-trigger > span:not(.dsh-so-caret) {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .dsh-simple-office-editor-host .dsh-so-select--style {
+    display: none;
+  }
 }
