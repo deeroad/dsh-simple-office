@@ -115,20 +115,31 @@ function createAiStore() {
 }
 
 /**
- * Insert one read-only quote and its editable instruction at the composer's
- * current caret/selection end (DSH's insertQuote semantics), without replacing
- * selected draft text and without submitting. The quote is an atomic chip, the
- * instruction follows as plain text, and a newline separates this group from
- * content before the insertion point when needed.
+ * Insert a clearly labeled quote + instruction block at the composer's current
+ * caret/selection end (DSH's insertQuote semantics), without replacing selected
+ * draft text and without submitting. The sent text reads:
+ *
+ *   [来源文件：<path>]
+ *   > <selected text>
+ *   修改意见：<instruction>
+ *
+ * Keeping the source path and the labeled instruction OUTSIDE the atomic quote
+ * chip makes it unmistakable to the model which part is the quoted passage and
+ * which part is the edit request.
  * @param {object} actions - The session's InputActions.
- * @param {{ quote: string, summary?: object, instruction: string }} payload - Quote, composer summary, and instruction.
+ * @param {{ source: string, text: string, summary?: object, instruction: string, instructionPrefix: string, truncatedNotice?: string }} payload - Quote source, selected text, composer summary, labeled instruction and optional truncation notice.
  * @returns {boolean} True when the quote (and, normally, the instruction) reached the draft.
  */
 export function appendQuoteToComposer(actions, payload) {
   if (!actions) return false
-  const quote = String((payload && payload.quote) || '').trim()
+  const source = String((payload && payload.source) || '').trim()
+  const text = String((payload && payload.text) || '').trim()
   const instruction = String((payload && payload.instruction) || '').trim()
-  if (quote === '' || instruction === '') return false
+  const prefix = String((payload && payload.instructionPrefix) || '').trim()
+  if (text === '' || instruction === '') return false
+  const sourceLine = source === '' ? '' : `[${source}]\n`
+  const truncation = (payload && payload.truncatedNotice) ? `\n${payload.truncatedNotice}` : ''
+  const instructionLine = `${prefix}${instruction}${truncation}`
   try {
     const capture = () => {
       try {
@@ -167,11 +178,12 @@ export function appendQuoteToComposer(actions, payload) {
     }
 
     if (hasContentBeforeInsertion()) insertPlain('\n')
+    if (sourceLine !== '' && !insertPlain(sourceLine)) return false
 
     let inserted = false
     if (typeof actions.insertQuote === 'function') {
       try {
-        inserted = actions.insertQuote(quote, payload && payload.summary) !== false
+        inserted = actions.insertQuote(text, payload && payload.summary) !== false
       } catch (error) {
         console.error('[dsh-simple-office] insertQuote failed', error)
         inserted = false
@@ -183,7 +195,7 @@ export function appendQuoteToComposer(actions, payload) {
         for (let attempt = 0; attempt < 3 && !added; attempt += 1) {
           const span = collapse(capture())
           if (!span) break
-          added = actions.insertText(` ${instruction}`, span) !== false
+          added = actions.insertText(`\n${instructionLine}`, span) !== false
         }
         if (!added) {
           console.error('[dsh-simple-office] quote was added but the instruction was not; it can be typed after the quote')
@@ -194,8 +206,8 @@ export function appendQuoteToComposer(actions, payload) {
 
     // A command claim or another composer lock can refuse the atomic chip; keep
     // the same content as plain text rather than losing the request.
-    const quoted = quote.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')
-    return insertPlain(`${quoted}\n${instruction}`)
+    const quoted = text.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')
+    return insertPlain(`${quoted}\n${instructionLine}`)
   } catch (error) {
     console.error('[dsh-simple-office] adding the quote failed', error)
     return false
@@ -924,8 +936,6 @@ export function apply(ctx) {
       const note = instruction.trim()
       if (note === '') return
       const source = dialog.filePath || dialog.fileName || 'document.docx'
-      const truncatedSuffix = dialog.truncated ? `\n${t('ai.quoteTruncated')}` : ''
-      const quote = `[${t('ai.sourceFile')}${source}]\n${dialog.text}${truncatedSuffix}`
       const preview = dialog.text.length > 160 ? `${dialog.text.slice(0, 160)}…` : dialog.text
       const summary = {
         label: t('ai.quoteLabel'),
@@ -933,7 +943,14 @@ export function apply(ctx) {
         detail: `${t('ai.selectedText')} · ${dialog.originalLength} ${t('ai.charUnit')}`,
         body: preview,
       }
-      const inserted = appendQuoteToComposer(composerActions, { quote, summary, instruction: note })
+      const inserted = appendQuoteToComposer(composerActions, {
+        source: `${t('ai.sourceFile')}${source}`,
+        text: dialog.text,
+        summary,
+        instruction: note,
+        instructionPrefix: t('ai.instructionPrefix'),
+        truncatedNotice: dialog.truncated ? t('ai.quoteTruncated') : '',
+      })
       if (!inserted) {
         setDialogError(t('ai.insertFailed'))
         return

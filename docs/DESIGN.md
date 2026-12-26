@@ -93,10 +93,12 @@
 - 在 `conversation.composer.dock` 放一个 headless 桥接组件，按 `sessionId` 把当前会话的 `inputActions` 写入插件共享 store；卸载时只移除自己写入的那份。根级 overlay 因此能按选区所属 Session 找到对应输入框。
 - `appendQuoteToComposer(actions, { quote, summary, instruction })` 的顺序与 `dsh-sidebar-quote` 一致：
   1. 插入点之前已有内容或存在非折叠选区时，先用折叠 span 在选区末尾插入 `\n` 分组，不替换被选中的草稿文字；
-  2. `insertQuote(quote, summary)` 写入原子引用：`quote` 是模型最终看到的正文（`[来源文件：<path>]\n<选区>`，截断时追加说明），`summary` 只控制输入框中的紧凑卡片（`label`/`title`/`detail`/`body`）；
-  3. 重新 `captureInsertion()` 并折叠到选区末尾后用 `insertText(" " + instruction, span)` 把意见作为普通可编辑文字写在引用后面，失败最多重试三次；
-  4. 若 `insertQuote` 被拒绝（例如输入框处于命令或提交锁定），降级为普通 Markdown 引用文本 + 意见，内容不丢；
-  5. 不使用 `setDraft()`，不覆盖已有草稿；`submit()` 仅在用户点“立即发送”时调用。
+  2. 先用 `insertText` 写入 `[来源文件：<path>]\n` 作为普通文字行；
+  3. `insertQuote(text, summary)` 只把纯选区原文写入原子引用块，`summary` 只控制输入框中的紧凑卡片（`label`/`title`/`detail`/`body`）；
+  4. 重新 `captureInsertion()` 并折叠到选区末尾后用 `insertText("\n修改意见：" + instruction, span)` 把带标签的意见写在引用块外，失败最多重试三次；
+  5. 若 `insertQuote` 被拒绝（例如输入框处于命令或提交锁定），降级为普通 Markdown 引用文本 + 意见，内容不丢；
+  6. 不使用 `setDraft()`，不覆盖已有草稿；`submit()` 仅在用户点“立即发送”时调用。
+- 来源路径与「修改意见」刻意放在引用块外，避免模型把来源标签或操作指令误认为选中原文的一部分；截断提示附在意见行末尾。
 - 插入位置遵循 DSH 的 `insertQuote` 语义：输入框当前光标/选区末尾，而不是插件可指定的草稿最末尾；确认后光标停在本组末尾，因此连续确认会按顺序累积。
 - 每次确认成功后清除该 owner 的选区发布，用户可重新选择下一段继续追加；取消时保留选区。
 - 输入框尚未就绪或写入失败时在对话框内显示错误，不静默失败。

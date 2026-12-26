@@ -192,32 +192,35 @@ const buildActions = (initialDraft, refuseQuote = false, selection = null) => {
   }
 }
 const quoteSummary = { label: 'Quote', title: 'a.docx', detail: 'Selected text · 5 characters', body: 'hello' }
+const payload = (overrides = {}) => ({
+  source: '来源文件：a.docx',
+  text: '预览检查',
+  summary: quoteSummary,
+  instruction: '把这段改成一句对账的古诗',
+  instructionPrefix: '修改意见：',
+  ...overrides,
+})
 {
   const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
-    quote: '[Source file: a.docx]\nhello', summary: quoteSummary, instruction: 'make it shorter',
-  }), true)
-  assert.deepEqual(fixture.calls[0], ['quote', '[Source file: a.docx]\nhello', quoteSummary])
-  assert.deepEqual(fixture.calls[1], ['text', ' make it shorter'])
-  assert.equal(fixture.draft(), '[Source file: a.docx]\nhello make it shorter')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload()), true)
+  assert.deepEqual(fixture.calls[0], ['text', '[来源文件：a.docx]\n'])
+  assert.deepEqual(fixture.calls[1], ['quote', '预览检查', quoteSummary])
+  assert.deepEqual(fixture.calls[2], ['text', '\n修改意见：把这段改成一句对账的古诗'])
+  assert.equal(fixture.draft(), '[来源文件：a.docx]\n预览检查\n修改意见：把这段改成一句对账的古诗')
 }
 {
   const fixture = buildActions('existing draft')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
-    quote: 'hello', summary: quoteSummary, instruction: 'tighten',
-  }), true)
-  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'quote', 'text'])
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
+  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'text', 'quote', 'text'])
   assert.deepEqual(fixture.calls[0], ['text', '\n'])
-  assert.equal(fixture.draft(), 'existing draft\nhello tighten')
+  assert.equal(fixture.draft(), 'existing draft\n[来源文件：a.docx]\n预览检查\n修改意见：tighten')
 }
 {
   // A retained non-collapsed selection must survive; only the insertion point
   // after the selection is extended.
   const fixture = buildActions('keep this', false, { start: 0, end: 4 })
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
-    quote: 'hello', summary: quoteSummary, instruction: 'tighten',
-  }), true)
-  assert.equal(fixture.draft(), 'keep\nhello tighten this')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
+  assert.equal(fixture.draft(), 'keep\n[来源文件：a.docx]\n预览检查\n修改意见：tighten this')
   assert.ok(fixture.spans.length > 0)
   assert.ok(fixture.spans.every(span => span.start === span.end), 'insertText reused a non-collapsed selection')
   assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
@@ -225,26 +228,21 @@ const quoteSummary = { label: 'Quote', title: 'a.docx', detail: 'Selected text �
 {
   // The same guarantee holds on the plain-text fallback when insertQuote refuses.
   const fixture = buildActions('keep this', true, { start: 0, end: 4 })
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
-    quote: 'hello', summary: quoteSummary, instruction: 'tighten',
-  }), true)
-  assert.equal(fixture.draft(), 'keep\n> hello\ntighten this')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
+  assert.equal(fixture.draft(), 'keep\n[来源文件：a.docx]\n> 预览检查\n修改意见：tighten this')
   assert.ok(fixture.spans.every(span => span.start === span.end), 'fallback insertText reused a non-collapsed selection')
 }
 {
-  const fixture = buildActions('', true)
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, {
-    quote: '[Source]\nhello', summary: quoteSummary, instruction: 'tighten',
-  }), true)
-  assert.equal(fixture.calls.filter(call => call[0] === 'quote').length, 1)
-  assert.equal(fixture.draft(), '> [Source]\n> hello\ntighten')
+  const fixture = buildActions('')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ truncatedNotice: '（选区已截断到 8000 个字符）' })), true)
+  assert.equal(fixture.draft(), '[来源文件：a.docx]\n预览检查\n修改意见：把这段改成一句对账的古诗\n（选区已截断到 8000 个字符）')
 }
 {
   const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, { quote: 'hello', instruction: '   ' }), false)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: '   ' })), false)
   assert.equal(fixture.calls.length, 0)
 }
-assert.equal(plugin.appendQuoteToComposer(null, { quote: 'hello', instruction: 'tighten' }), false)
+assert.equal(plugin.appendQuoteToComposer(null, payload()), false)
 
 // Also evaluate the lazy chunk in a browser-like global sandbox. This verifies
 // its registration format, host externals, and module evaluation without
