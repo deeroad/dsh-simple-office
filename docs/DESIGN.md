@@ -87,19 +87,18 @@
 2. 点击按钮打开对话框；按钮在 pointerdown/mousedown 阻止鼠标按下造成的编辑器失焦，选区快照存进对话框状态。打开时调用编辑器的 `retainSelection()` 固定当前选区，关闭/确认时用对应的 `releaseSelection(pin)` 释放；这样意见框获得焦点后，文档中仍保留选区的可视高亮，用户能看到自己选了什么。
 3. 对话框标题为 **AI编辑**，通过 `useDocumentPortal()` 渲染，只保留：来源文件路径（路径末尾带「是否引用」checkbox）、无标签意见 textarea（占位提示「说说你想怎么修改」）、错误提示，以及取消/加入输入框/立即发送按钮。不再显示「来源文件：」前缀、选区标题/字符数/内容预览、「希望 AI 怎么修改？」标签。checkbox 写入 `localStorage` 自动记住上次选择；默认勾选。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
 4. 意见为空时“加入输入框”与“立即发送”都禁用；“加入输入框”只调用插入 action，不调用 `submit()`；“立即发送”在插入成功后调用 `submit()`，提交的是输入框当前全部内容（含之前累积的引用与草稿）。
-5. checkbox 不勾选时不写 `[来源文件：…]` 行；勾选时同一草稿（同一消息）最多写一次。composer 桥接组件用 `useInput` 读取草稿并存入共享 store，确认时若草稿已含来源标记则跳过来源行，后续追加不会重复引用。
+5. checkbox 不勾选时不插入文件引用；勾选时通过 `ctx.conversation.input.for(binding.ctx).addReferences()` 往输入框插入一个真正的 DSH 文件引用芯片：`ReferenceInsert = { source: 'reference', ref: '@<path>' 或 '@"<path with spaces>"', label: 文件名, appearance: 'file', clipboardText: 同 ref }`。composer 桥接组件用 `useInput` 订阅 `occurrences`，把当前消息是否已有 `appearance: 'file'` 的引用写入共享 store；已有则跳过，因此同一消息最多写一次。文件引用插入失败时在对话框显示错误，不继续插入选区引用。
 
 组合输入框：
 
-- 在 `conversation.composer.dock` 放一个 headless 桥接组件，按 `sessionId` 把当前会话的 `inputActions` 与当前草稿写入插件共享 store；卸载时只移除自己写入的那份。根级 overlay 因此能按选区所属 Session 找到对应输入框，并判断同一消息是否已经写过来源文件。
-- `appendQuoteToComposer(actions, { source, text, summary, instruction, instructionPrefix, truncatedNotice })` 的顺序与 `dsh-sidebar-quote` 一致：
+- 在 `conversation.composer.dock` 放一个 headless 桥接组件，按 `sessionId` 把当前会话的 `inputActions` 与 `occurrences` 中的文件引用状态写入插件共享 store；卸载时只移除自己写入的那份。根级 overlay 因此能按选区所属 Session 找到对应输入框，并判断同一消息是否已有文件引用。
+- `appendQuoteToComposer(actions, { text, summary, instruction, instructionPrefix, truncatedNotice })` 的顺序与 `dsh-sidebar-quote` 一致：
   1. 插入点之前已有内容或存在非折叠选区时，先用折叠 span 在选区末尾插入 `\n` 分组，不替换被选中的草稿文字；
-  2. 仅当调用方传入非空 `source` 时，先用 `insertText` 写入 `[来源文件：<path>]\n` 作为普通文字行；调用方根据「是否引用」checkbox 及草稿是否已有来源标记决定是否传入；
-  3. `insertQuote(text, summary)` 只把纯选区原文写入原子引用块，`summary` 只控制输入框中的紧凑卡片（`label`/`title`/`detail`/`body`）；
-  4. 重新 `captureInsertion()` 并折叠到选区末尾后用 `insertText("\n修改意见：" + instruction, span)` 把带标签的意见写在引用块外，失败最多重试三次；
-  5. 若 `insertQuote` 被拒绝（例如输入框处于命令或提交锁定），降级为普通 Markdown 引用文本 + 意见，内容不丢；
-  6. 不使用 `setDraft()`，不覆盖已有草稿；`submit()` 仅在用户点“立即发送”时调用。
-- 来源路径与「修改意见」刻意放在引用块外，避免模型把来源标签或操作指令误认为选中原文的一部分；截断提示附在意见行末尾。
+  2. `insertQuote(text, summary)` 只把纯选区原文写入原子引用块，`summary` 只控制输入框中的紧凑卡片（`label`/`title`/`detail`/`body`）；
+  3. 重新 `captureInsertion()` 并折叠到选区末尾后用 `insertText("\n修改意见：" + instruction, span)` 把带标签的意见写在引用块外，失败最多重试三次；
+  4. 若 `insertQuote` 被拒绝（例如输入框处于命令或提交锁定），降级为普通 Markdown 引用文本 + 意见，内容不丢；
+  5. 不使用 `setDraft()`，不覆盖已有草稿；`submit()` 仅在用户点“立即发送”时调用。
+- 文件引用芯片与「修改意见」刻意放在引用块之外，避免模型把文件引用或操作指令误认为选中原文的一部分；截断提示附在意见行末尾。
 - 插入位置遵循 DSH 的 `insertQuote` 语义：输入框当前光标/选区末尾，而不是插件可指定的草稿最末尾；确认后光标停在本组末尾，因此连续确认会按顺序累积。
 - 每次确认成功后清除该 owner 的选区发布，用户可重新选择下一段继续追加；取消时保留选区。
 - 输入框尚未就绪或写入失败时在对话框内显示错误，不静默失败。
@@ -107,7 +106,7 @@
 已知限制：
 
 - AI 按钮只在有有效选区、标签页可见、当前 Session 输入框桥已挂载时出现；滚动编辑器会先隐藏按钮，需要重新选择。
-- 引用正文包含选中文字，但不含段落编号等位置信息；来源文件行是否写入由单选项决定，且同一消息至多一次。
+- 引用正文包含选中文字，但不含段落编号等位置信息；文件引用是否写入由「是否引用」checkbox 决定，且同一消息至多一次。
 - 引用不一定写入整段草稿的最末尾；若输入框当前光标位于草稿中间，新内容会落在该光标/选区末尾。
 - 引用写入成功但意见文字连续插入失败时，只在控制台记录，意见需要手动补上。
 - 目前仅处理 `.docx` 文档；如果以后支持其他格式，再把选区提取封装成按文档类型分派的适配层。

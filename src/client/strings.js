@@ -32,7 +32,6 @@ export const zh = {
   'ai.buttonAria': '引用选中的文字并请 AI 编辑',
   'ai.dialogTitle': 'AI编辑',
   'ai.dialogClose': '关闭',
-  'ai.sourceFile': '来源文件：',
   'ai.selectedText': '选中的内容',
   'ai.charUnit': '字符',
   'ai.quoteTruncated': '（选区已截断到 8000 个字符）',
@@ -45,6 +44,7 @@ export const zh = {
   'ai.applyFileLabel': '是否引用',
   'ai.composerUnavailable': '当前会话的输入框尚未准备好，请稍后再试。',
   'ai.insertFailed': '没能把引用加入输入框，请重试。',
+  'ai.referenceFailed': '没能把文件引用加入输入框，请重试。',
 }
 
 export const en = {
@@ -80,7 +80,6 @@ export const en = {
   'ai.buttonAria': 'Quote the selected text and ask AI to edit it',
   'ai.dialogTitle': 'AI Edit',
   'ai.dialogClose': 'Close',
-  'ai.sourceFile': 'Source file: ',
   'ai.selectedText': 'Selected text',
   'ai.charUnit': 'characters',
   'ai.quoteTruncated': '(selection truncated to 8,000 characters)',
@@ -93,4 +92,5 @@ export const en = {
   'ai.applyFileLabel': 'Reference file',
   'ai.composerUnavailable': "This session's input box isn't ready yet. Try again in a moment.",
   'ai.insertFailed': "Couldn't add the quote to the input box. Try again.",
+  'ai.referenceFailed': "Couldn't add the file reference to the input box. Try again.",
 }

@@ -50,7 +50,7 @@ require.async = async (specifier) => {
 const plugin = loaded.factory(require)
 assert.equal(typeof plugin.apply, 'function')
 assert.ok(Array.isArray(plugin.inject))
-for (const service of ['slots', 'locale', 'documentPreviews', 'remote.workspaceFiles', 'theme']) {
+for (const service of ['slots', 'locale', 'documentPreviews', 'remote.workspaceFiles', 'theme', 'sessions', 'conversation']) {
   assert.ok(plugin.inject.includes(service), `plugin does not inject ${service}`)
 }
 
@@ -127,6 +127,7 @@ assert.equal(dictionaries[0].dicts.zh['ai.applyFileLabel'], '是否引用')
 assert.equal(dictionaries[0].dicts.zh['ai.instructionPlaceholder'], '说说你想怎么修改')
 assert.equal(dictionaries[0].dicts.zh['ai.instructionLabel'], undefined)
 assert.equal(dictionaries[0].dicts.zh['ai.confirmHint'], undefined)
+assert.equal(dictionaries[0].dicts.zh['ai.referenceFailed'], '没能把文件引用加入输入框，请重试。')
 assert.equal(boundNamespace, 'simpleOffice')
 
 assert.equal(definitions.length, 1)
@@ -197,7 +198,6 @@ const buildActions = (initialDraft, refuseQuote = false, selection = null) => {
 }
 const quoteSummary = { label: 'Quote', title: 'a.docx', detail: 'Selected text · 5 characters', body: 'hello' }
 const payload = (overrides = {}) => ({
-  source: '来源文件：a.docx',
   text: '预览检查',
   summary: quoteSummary,
   instruction: '把这段改成一句对账的古诗',
@@ -207,32 +207,23 @@ const payload = (overrides = {}) => ({
 {
   const fixture = buildActions('')
   assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload()), true)
-  assert.deepEqual(fixture.calls[0], ['text', '[来源文件：a.docx]\n'])
-  assert.deepEqual(fixture.calls[1], ['quote', '预览检查', quoteSummary])
-  assert.deepEqual(fixture.calls[2], ['text', '\n修改意见：把这段改成一句对账的古诗'])
-  assert.equal(fixture.draft(), '[来源文件：a.docx]\n预览检查\n修改意见：把这段改成一句对账的古诗')
-}
-{
-  // With the file reference turned off (source omitted), only the quote and
-  // instruction are written.
-  const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ source: '' })), true)
-  assert.deepEqual(fixture.calls.map(call => call[0]), ['quote', 'text'])
+  assert.deepEqual(fixture.calls[0], ['quote', '预览检查', quoteSummary])
+  assert.deepEqual(fixture.calls[1], ['text', '\n修改意见：把这段改成一句对账的古诗'])
   assert.equal(fixture.draft(), '预览检查\n修改意见：把这段改成一句对账的古诗')
 }
 {
   const fixture = buildActions('existing draft')
   assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
-  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'text', 'quote', 'text'])
+  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'quote', 'text'])
   assert.deepEqual(fixture.calls[0], ['text', '\n'])
-  assert.equal(fixture.draft(), 'existing draft\n[来源文件：a.docx]\n预览检查\n修改意见：tighten')
+  assert.equal(fixture.draft(), 'existing draft\n预览检查\n修改意见：tighten')
 }
 {
   // A retained non-collapsed selection must survive; only the insertion point
   // after the selection is extended.
   const fixture = buildActions('keep this', false, { start: 0, end: 4 })
   assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
-  assert.equal(fixture.draft(), 'keep\n[来源文件：a.docx]\n预览检查\n修改意见：tighten this')
+  assert.equal(fixture.draft(), 'keep\n预览检查\n修改意见：tighten this')
   assert.ok(fixture.spans.length > 0)
   assert.ok(fixture.spans.every(span => span.start === span.end), 'insertText reused a non-collapsed selection')
   assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
@@ -241,13 +232,13 @@ const payload = (overrides = {}) => ({
   // The same guarantee holds on the plain-text fallback when insertQuote refuses.
   const fixture = buildActions('keep this', true, { start: 0, end: 4 })
   assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
-  assert.equal(fixture.draft(), 'keep\n[来源文件：a.docx]\n> 预览检查\n修改意见：tighten this')
+  assert.equal(fixture.draft(), 'keep\n> 预览检查\n修改意见：tighten this')
   assert.ok(fixture.spans.every(span => span.start === span.end), 'fallback insertText reused a non-collapsed selection')
 }
 {
   const fixture = buildActions('')
   assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ truncatedNotice: '（选区已截断到 8000 个字符）' })), true)
-  assert.equal(fixture.draft(), '[来源文件：a.docx]\n预览检查\n修改意见：把这段改成一句对账的古诗\n（选区已截断到 8000 个字符）')
+  assert.equal(fixture.draft(), '预览检查\n修改意见：把这段改成一句对账的古诗\n（选区已截断到 8000 个字符）')
 }
 {
   const fixture = buildActions('')
@@ -255,6 +246,10 @@ const payload = (overrides = {}) => ({
   assert.equal(fixture.calls.length, 0)
 }
 assert.equal(plugin.appendQuoteToComposer(null, payload()), false)
+assert.equal(plugin.formatFileMentionForPath('/sdcard/Dev/dsh-simple-office/simple-office-test.docx'), '@/sdcard/Dev/dsh-simple-office/simple-office-test.docx')
+assert.equal(plugin.formatFileMentionForPath('/sdcard/Dev/with space.docx'), '@"/sdcard/Dev/with space.docx"')
+assert.equal(plugin.formatFileMentionForPath('/bad/"quote".docx'), null)
+assert.equal(plugin.formatFileMentionForPath(''), null)
 
 // Also evaluate the lazy chunk in a browser-like global sandbox. This verifies
 // its registration format, host externals, and module evaluation without

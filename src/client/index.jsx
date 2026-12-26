@@ -47,6 +47,8 @@ export const inject = [
   'remote',
   'remote.workspaceFiles',
   'theme',
+  'sessions',
+  'conversation',
 ]
 
 /** One shared lazy-chunk request; a failed load is forgotten so Retry can fetch again. */
@@ -92,7 +94,7 @@ function createAiStore() {
   let snapshot = { selection: null, actionsRevision: 0 }
   const listeners = new Set()
   const actionSets = new Map()
-  const drafts = new Map()
+  const fileReferences = new Map()
   const emit = () => {
     for (const listener of [...listeners]) listener()
   }
@@ -132,43 +134,40 @@ function createAiStore() {
       emit()
     },
     actionsFor(sessionId) { return actionSets.get(sessionId) },
-    setDraft(sessionId, value) {
+    setFileReference(sessionId, present) {
       if (!sessionId) return
-      drafts.set(sessionId, String(value ?? ''))
+      if (present) fileReferences.set(sessionId, true)
+      else fileReferences.delete(sessionId)
     },
-    clearDraft(sessionId, value) {
-      if (!sessionId) return
-      if (drafts.get(sessionId) !== value) return
-      drafts.delete(sessionId)
+    clearFileReference(sessionId, present) {
+      if (!sessionId || !present) return
+      fileReferences.delete(sessionId)
     },
-    draftFor(sessionId) { return drafts.get(sessionId) ?? '' },
+    hasFileReference(sessionId) { return fileReferences.get(sessionId) === true },
   }
 }
 
 /**
  * Insert a clearly labeled quote + instruction block at the composer's current
  * caret/selection end (DSH's insertQuote semantics), without replacing selected
- * draft text and without submitting. The sent text reads:
+ * draft text and without submitting. The sent block reads:
  *
- *   [来源文件：<path>]
  *   > <selected text>
  *   修改意见：<instruction>
  *
- * Keeping the source path and the labeled instruction OUTSIDE the atomic quote
- * chip makes it unmistakable to the model which part is the quoted passage and
- * which part is the edit request.
+ * A source-file reference, when enabled, is inserted separately as a real DSH
+ * reference chip before this block. The labeled instruction stays OUTSIDE the
+ * atomic quote chip so the model can tell the quoted passage from the request.
  * @param {object} actions - The session's InputActions.
- * @param {{ source: string, text: string, summary?: object, instruction: string, instructionPrefix: string, truncatedNotice?: string }} payload - Quote source, selected text, composer summary, labeled instruction and optional truncation notice.
+ * @param {{ text: string, summary?: object, instruction: string, instructionPrefix: string, truncatedNotice?: string }} payload - Selected text, composer summary, labeled instruction and optional truncation notice.
  * @returns {boolean} True when the quote (and, normally, the instruction) reached the draft.
  */
 export function appendQuoteToComposer(actions, payload) {
   if (!actions) return false
-  const source = String((payload && payload.source) || '').trim()
   const text = String((payload && payload.text) || '').trim()
   const instruction = String((payload && payload.instruction) || '').trim()
   const prefix = String((payload && payload.instructionPrefix) || '').trim()
   if (text === '' || instruction === '') return false
-  const sourceLine = source === '' ? '' : `[${source}]\n`
   const truncation = (payload && payload.truncatedNotice) ? `\n${payload.truncatedNotice}` : ''
   const instructionLine = `${prefix}${instruction}${truncation}`
   try {
@@ -209,7 +208,6 @@ export function appendQuoteToComposer(actions, payload) {
     }
 
     if (hasContentBeforeInsertion()) insertPlain('\n')
-    if (sourceLine !== '' && !insertPlain(sourceLine)) return false
 
     let inserted = false
     if (typeof actions.insertQuote === 'function') {
@@ -243,6 +241,18 @@ export function appendQuoteToComposer(actions, payload) {
     console.error('[dsh-simple-office] adding the quote failed', error)
     return false
   }
+}
+
+/**
+ * Spell a path using DSH's `@file` mention grammar. Whitespace needs quotes;
+ * characters the grammar cannot represent safely return null.
+ * @param {string} value - Path from the opened document address.
+ * @returns {string | null} `@path`/`@"path with spaces"`, or null when unrepresentable.
+ */
+export function formatFileMentionForPath(value) {
+  const path = typeof value === 'string' ? value : ''
+  if (path === '' || /[\u0000-\u001f\u007f-\u009f"]/u.test(path)) return null
+  return /\s/u.test(path) ? `@"${path}"` : `@${path}`
 }
 
 function truncateSelectionText(text, limit) {
@@ -913,7 +923,7 @@ export function apply(ctx) {
   function ComposerActionsBridge(props) {
     const sessionId = props.sessionId
     const inputActions = props.inputActions
-    const draft = props.useInput(state => state.draft)
+    const hasFileReference = props.useInput(state => state.occurrences.some(occurrence => occurrence.appearance === 'file'))
     React.useEffect(() => {
       if (!sessionId || !inputActions) return undefined
       ai.setActions(sessionId, inputActions)
@@ -921,9 +931,9 @@ export function apply(ctx) {
     }, [sessionId, inputActions])
     React.useEffect(() => {
       if (!sessionId) return undefined
-      ai.setDraft(sessionId, draft)
-      return () => { ai.clearDraft(sessionId, draft) }
-    }, [sessionId, draft])
+      ai.setFileReference(sessionId, hasFileReference)
+      return () => { ai.clearFileReference(sessionId, hasFileReference) }
+    }, [sessionId, hasFileReference])
     return null
   }
 
@@ -1009,12 +1019,31 @@ export function apply(ctx) {
       const note = instruction.trim()
       if (note === '') return
       const source = dialog.filePath || dialog.fileName || 'document.docx'
-      // The file reference is at most one line per message. Once any
-      // source line is already in the composer draft, later additions omit it.
-      const sourceMarkers = ['[来源文件：', '[Source file: ', `[${t('ai.sourceFile')}`]
-      const draft = ai.draftFor(dialog.sessionId)
-      const alreadyReferenced = sourceMarkers.some(marker => draft.includes(marker))
-      const includeSource = applyFile && !alreadyReferenced
+      if (applyFile && !ai.hasFileReference(dialog.sessionId)) {
+        const mention = formatFileMentionForPath(source)
+        let added = false
+        if (mention !== null) {
+          try {
+            const binding = ctx.sessions.binding(dialog.sessionId)
+            if (binding !== undefined) {
+              const sessionInput = ctx.conversation.input.for(binding.ctx)
+              added = sessionInput.addReferences([{
+                source: 'reference',
+                ref: mention,
+                label: dialog.fileName || source,
+                appearance: 'file',
+                clipboardText: mention,
+              }])
+            }
+          } catch (error) {
+            console.error('[dsh-simple-office] adding the file reference failed', error)
+          }
+        }
+        if (!added) {
+          setDialogError(t('ai.referenceFailed'))
+          return
+        }
+      }
       const preview = dialog.text.length > 160 ? `${dialog.text.slice(0, 160)}…` : dialog.text
       const summary = {
         label: t('ai.quoteLabel'),
@@ -1023,7 +1052,6 @@ export function apply(ctx) {
         body: preview,
       }
       const inserted = appendQuoteToComposer(composerActions, {
-        source: includeSource ? `${t('ai.sourceFile')}${source}` : '',
         text: dialog.text,
         summary,
         instruction: note,
