@@ -926,7 +926,7 @@ export function apply(ctx) {
       setDialog(null)
     }
 
-    const confirm = (sendNow = false) => {
+    const confirm = (sendNow) => {
       if (!dialog) return
       const composerActions = ai.actionsFor(dialog.sessionId)
       if (!composerActions) {
@@ -955,7 +955,7 @@ export function apply(ctx) {
         setDialogError(t('ai.insertFailed'))
         return
       }
-      if (sendNow && typeof composerActions.submit === 'function') {
+      if (sendNow === true && typeof composerActions.submit === 'function') {
         try {
           composerActions.submit()
         } catch (error) {
@@ -968,6 +968,11 @@ export function apply(ctx) {
       setInstruction('')
       setDialogError('')
     }
+
+    // Named, argument-free click handlers: a React click event must never be
+    // mistaken for the sendNow flag.
+    const handleAddToComposer = () => { confirm(false) }
+    const handleSendNow = () => { confirm(true) }
 
     const handleLayerKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -1120,7 +1125,7 @@ export function apply(ctx) {
                 <button
                   type="button"
                   className="dsh-simple-office-button primary"
-                  onClick={confirm}
+                  onClick={handleAddToComposer}
                   disabled={instruction.trim() === ''}
                 >
                   {t('ai.confirm')}
@@ -1128,7 +1133,7 @@ export function apply(ctx) {
                 <button
                   type="button"
                   className="dsh-simple-office-button primary"
-                  onClick={() => { confirm(true) }}
+                  onClick={handleSendNow}
                   disabled={instruction.trim() === '' || typeof ai.actionsFor(dialog.sessionId)?.submit !== 'function'}
                 >
                   {t('ai.sendNow')}
