@@ -122,8 +122,11 @@ assert.equal(dictionaries[0].dicts.zh['ai.buttonLabel'], 'AI编辑')
 assert.equal(dictionaries[0].dicts.zh['ai.dialogTitle'], 'AI编辑')
 assert.equal(dictionaries[0].dicts.zh['ai.selectionLabel'], '文档选区')
 assert.equal(dictionaries[0].dicts.zh['ai.selectionTruncated'], '（选区已截断）')
-assert.equal(dictionaries[0].dicts.zh['ai.confirm'], '加入输入框')
+assert.equal(dictionaries[0].dicts.zh['ai.keyboardHint'], 'Enter 确定 · Shift+Enter 换行')
+assert.equal(dictionaries[0].dicts.zh['ai.confirm'], '确定')
 assert.equal(dictionaries[0].dicts.en['ai.selectionLabel'], 'Document selection')
+assert.equal(dictionaries[0].dicts.en['ai.confirm'], 'Confirm')
+assert.equal(dictionaries[0].dicts.en['ai.keyboardHint'], 'Enter to confirm · Shift+Enter for a new line')
 assert.equal(dictionaries[0].dicts.zh['ai.instructionPlaceholder'], '说说你想怎么修改')
 assert.equal(dictionaries[0].dicts.zh['ai.sendNow'], undefined)
 assert.equal(dictionaries[0].dicts.zh['ai.applyFileLabel'], undefined)
@@ -200,35 +203,33 @@ const buildActions = (initialDraft, refuseQuote = false, selection = null) => {
     },
   }
 }
-const quoteSummary = { label: 'Document selection', title: 'a.docx', detail: 'hello', body: '' }
+const quoteSummary = { label: 'Document selection', title: 'a.docx', detail: 'hello', body: '把这段改得更简洁。' }
 const quoteText = '@doc\n{\n  "type": "local"\n}'
 const insertionPayload = (overrides = {}) => ({
   text: quoteText,
   summary: quoteSummary,
-  comment: '把这段改成一句对账的古诗',
   ...overrides,
 })
 {
   const fixture = buildActions('')
   assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload()), true)
   assert.deepEqual(fixture.calls[0], ['quote', quoteText, quoteSummary])
-  assert.deepEqual(fixture.calls[1], ['text', '把这段改成一句对账的古诗'])
-  assert.equal(fixture.calls.length, 2)
+  assert.equal(fixture.calls.length, 1)
   assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
 }
 {
   const fixture = buildActions('existing draft')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: 'tighten' })), true)
-  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'quote', 'text'])
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload()), true)
+  assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'quote'])
   assert.deepEqual(fixture.calls[0], ['text', '\n'])
-  assert.equal(fixture.draft(), `existing draft\n${quoteText}tighten`)
+  assert.equal(fixture.draft(), `existing draft\n${quoteText}`)
 }
 {
   // A retained non-collapsed selection must survive; only the insertion point
   // after the selection is extended.
   const fixture = buildActions('keep this', false, { start: 0, end: 4 })
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: 'tighten' })), true)
-  assert.equal(fixture.draft(), `keep\n${quoteText}tighten this`)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload()), true)
+  assert.equal(fixture.draft(), `keep\n${quoteText} this`)
   assert.ok(fixture.spans.length > 0)
   assert.ok(fixture.spans.every(span => span.start === span.end), 'insertText reused a non-collapsed selection')
   assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
@@ -236,16 +237,22 @@ const insertionPayload = (overrides = {}) => ({
 {
   // The same guarantee holds on the plain-text fallback when insertQuote refuses.
   const fixture = buildActions('keep this', true, { start: 0, end: 4 })
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: 'tighten' })), true)
-  assert.equal(fixture.draft(), `keep\n${quoteText.split('\n').map(line => `> ${line}`).join('\n')}\ntighten this`)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload()), true)
+  assert.equal(fixture.draft(), `keep\n${quoteText.split('\n').map(line => `> ${line}`).join('\n')} this`)
   assert.ok(fixture.spans.every(span => span.start === span.end), 'fallback insertText reused a non-collapsed selection')
 }
 {
   const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: '   ' })), false)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ text: '   ' })), false)
   assert.equal(fixture.calls.length, 0)
 }
 assert.equal(plugin.appendQuoteToComposer(null, insertionPayload()), false)
+assert.equal(plugin.isConfirmEnter({ key: 'Enter' }), true)
+assert.equal(plugin.isConfirmEnter({ key: 'Enter', shiftKey: true }), false)
+assert.equal(plugin.isConfirmEnter({ key: 'Enter', ctrlKey: true }), false)
+assert.equal(plugin.isConfirmEnter({ key: 'a' }), false)
+assert.equal(plugin.isConfirmEnter({ key: 'Enter', nativeEvent: { isComposing: true } }), false)
+assert.equal(plugin.isConfirmEnter({ key: 'Enter', keyCode: 229 }), false)
 
 // Structured selection reference, built without a browser. The paragraph list
 // mirrors the editor's getParagraphs() order (including a table paragraph).
@@ -413,6 +420,48 @@ const firstRange = makeRange('p1', firstOffset, 'p1', firstOffset + needle.lengt
   assert.equal(parsed.text, needle)
   assert.ok(plugin.formatSelectionQuote(result.payload, '').includes('[Document selection]'))
   assert.equal(plugin.formatSelectionQuote(null, '文档选区'), '')
+}
+{
+  const result = makeReference(firstRange, needle)
+  assert.ok(result)
+  const composed = plugin.composeSelectionQuote(result, {
+    comment: '  把这段改得更简洁。  ',
+    label: '文档选区',
+    title: 'test.docx',
+    truncatedLabel: '（选区已截断）',
+  })
+  assert.ok(composed)
+  assert.equal(composed.payload.comment, '把这段改得更简洁。')
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(composed.summary)),
+    { label: '文档选区', title: 'test.docx', detail: result.excerpt, body: '把这段改得更简洁。' },
+  )
+  assert.equal(composed.text, plugin.formatSelectionQuote(composed.payload, '文档选区'))
+  const parsed = JSON.parse(composed.text.slice(composed.text.indexOf('{')))
+  assert.equal(parsed.comment, '把这段改得更简洁。')
+  assert.ok(composed.text.trimEnd().endsWith('}'), 'the comment should live inside the quoted JSON, not after it')
+  assert.equal(plugin.composeSelectionQuote(result, { comment: '   ', label: '文档选区', title: 'test.docx' }), null)
+  const multiline = plugin.composeSelectionQuote(result, {
+    comment: '第一行\n第二行',
+    label: '文档选区',
+    title: 'test.docx',
+    truncatedLabel: '（选区已截断）',
+  })
+  assert.equal(multiline.summary.body, '第一行\n第二行')
+  assert.equal(multiline.payload.comment, '第一行\n第二行')
+}
+{
+  const truncated = makeReference(firstRange, needle, { limit: 5 })
+  assert.ok(truncated)
+  const composed = plugin.composeSelectionQuote(truncated, {
+    comment: '收紧',
+    label: '文档选区',
+    title: 'test.docx',
+    truncatedLabel: '（选区已截断）',
+  })
+  assert.ok(composed)
+  assert.equal(composed.summary.detail, `${truncated.excerpt} （选区已截断）`)
+  assert.equal(composed.payload.truncated, true)
 }
 assert.equal(plugin.buildSelectionReference({ selectedText: '   ' }), null)
 assert.equal(plugin.truncateSelectionText('a😀b', 2), 'a')

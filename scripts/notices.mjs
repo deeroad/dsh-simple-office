@@ -135,9 +135,9 @@ for (const entry of generated) {
   }
 }
 
-lines.push('## Menu bar icons')
+lines.push('## Interface icons')
 lines.push('')
-lines.push('The menu bar icons are adapted from Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348, MIT):')
+lines.push('The menu bar and AI dialog icons are adapted from Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348, MIT):')
 lines.push('')
 lines.push('```text')
 lines.push((await readFile(path.join(root, 'licenses', 'Fluent-UI-System-Icons-MIT.txt'), 'utf8')).trimEnd())

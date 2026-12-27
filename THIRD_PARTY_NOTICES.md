@@ -2878,9 +2878,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-## Menu bar icons
+## Interface icons
 
-The menu bar icons are adapted from Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348, MIT):
+The menu bar and AI dialog icons are adapted from Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348, MIT):
 
 ```text
 MIT License

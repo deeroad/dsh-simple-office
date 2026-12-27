@@ -81,14 +81,14 @@
 - 主组件用 `getSelectionRange()` 判断是否折叠，用 `query({ type: 'selectedText' })` 取原文，用 `getCaretRect()` 取选区光标端的矩形（反向选区时为选区起点）；空选区、折叠选区或读取失败会清除发布。
 - 发布内容只包含轻量信息：当前 Session、文件路径/文件名、组件 owner id、client 坐标、固定选区的 retain/release 闭包以及一个 `prepare` 闭包。owner id 防止旧标签页的清理误删新选区。拖动选区时不会反复调用 `getParagraphs()` 或构建整份文档投影。
 - 标签页隐藏、view/editor 不可用、组件卸载或用户滚动时清除选区；新的 `selectionChange` 会再次发布。
-- 用户确认加入时，`prepare` 才读取 `getParagraphs()` 并调用 `buildSelectionReference()`。选区超过 8000 个 UTF-16 单元时，`text` 与 `ranges` 只覆盖前 8000 个单元（不切半代理对），并写入 `truncated`、`full_length`；不再在意见后追加截断文字。
+- 用户确认加入时，`prepare` 才读取 `getParagraphs()` 并调用 `buildSelectionReference()`。选区超过 8000 个 UTF-16 单元时，`text` 与 `ranges` 只覆盖前 8000 个单元（不切半代理对），并写入 `truncated`、`full_length`；截断信息只在 JSON 中，不另加说明。
 
 交互：
 
-1. 有有效选区且该 Session 的输入框 action 已就绪时，`shell.overlay` 槽中的根级组件在选区光标端（`getCaretRect` 右下角；反向选区时是选区起点）显示 **AI编辑** 悬浮按钮（白底浅灰描边、小圆角、黑色文字，前面带聊天气泡图标）；找不到输入框时按钮不显示，输入框挂载后随 store 更新出现。
+1. 有有效选区且该 Session 的输入框 action 已就绪时，`shell.overlay` 槽中的根级组件在选区光标端（`getCaretRect` 右下角；反向选区时是选区起点）显示 **AI编辑** 悬浮按钮（白底浅灰描边、小圆角、黑色文字，前面带 Fluent AI 图标）；找不到输入框时按钮不显示，输入框挂载后随 store 更新出现。
 2. 点击按钮打开对话框；按钮在 pointerdown/mousedown 阻止鼠标按下造成的编辑器失焦，选区快照存进对话框状态。打开时调用编辑器的 `retainSelection()` 固定当前选区，关闭/确认时用对应的 `releaseSelection(pin)` 释放；这样意见框获得焦点后，文档中仍保留选区的可视高亮，用户能看到自己选了什么。
-3. 对话框标题为 **AI编辑**，通过 `useDocumentPortal()` 渲染，只保留无标签意见 textarea（占位提示「说说你想怎么修改」）、错误提示，以及 **取消 / 加入输入框** 两个按钮。不再显示来源路径、选区预览、「是否引用」选项或「立即发送」按钮。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
-4. 意见为空时 **加入输入框** 禁用。点击时调用对话框持有的 `prepare` 生成选区 payload；失败则在对话框显示错误并保留输入。成功写入后调用 `insertQuote`/`insertText` 组合输入框，**不调用 `submit()`**。不再有「是否引用」checkbox 或对应的 `localStorage` 记忆。
+3. 对话框标题为 **AI编辑**，通过 `useDocumentPortal()` 渲染；标题左侧是同套 Fluent `chat_sparkle` 徽标，右上角是 Fluent dismiss 图标。正文只保留无标签意见 textarea（占位提示「说说你想怎么修改」）、错误提示，以及 **取消 / 确定** 两个按钮；底部左侧用灰色小字显示「Enter 确定 · Shift+Enter 换行」。不再显示来源路径、选区预览、「是否引用」选项或「立即发送」按钮。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
+4. 意见为空时 **确定** 禁用；Enter 等价于点击确定，Shift+Enter 由 textarea 插入换行。`isConfirmEnter()` 负责排除 Shift/Ctrl/Alt/Meta 和 IME 组合中的 Enter。点击或按 Enter 时调用对话框持有的 `prepare` 生成选区 payload；失败则在对话框显示错误并保留输入。`composeSelectionQuote()` 把意见加入 payload 并生成 `summary`，随后 `insertQuote` 一次写入原子引用块，**不调用 `submit()`**。不再有「是否引用」checkbox 或对应的 `localStorage` 记忆。
 5. 每次加入都会自动引用当前文档：引用块原文包含文件引用行、`path`、`file_id` 和选区信息，不另外插入可见的 DSH 文件引用芯片。`file_id` 在每个打开实例中生成一次，同一实例的多个选区共用；`file_version` 取最近读取/保存的 DSH 文件版本，`dirty` 标记该选区是否基于未保存的本地修改。
 
 组合输入框与发送格式：
@@ -96,18 +96,18 @@
 - `conversation.composer.dock` 的 headless 桥接组件只按 `sessionId` 把当前会话的 `inputActions` 写入共享 store；卸载时只移除自己写入的那份。它不再 `useInput` 订阅 `occurrences`，也不再依赖 `sessions`/`conversation` 服务。根级 overlay 仍能按选区所属 Session 找到输入框。
 - 选区数据由 `buildSelectionReference()` 生成；`formatSelectionQuote(payload, label)` 再组装成引用块原文：
   - 第一行是 `@绝对路径`（有空格时 `@"..."`）；空一行后写 `[文档选区]`（英文界面为 `[Document selection]`）和格式化 JSON。
-  - JSON 字段：`format`、`type`、`path`、`file_id`、`file_version`（可用时）、`source`、`timestamp`、`dirty`、`truncated`、`context_before`、`context_after`、`text`；正文映射校验通过时再写 `rangeId`、`ranges`、`paragraphs`、`coordinate`，截断时写 `full_length`。
+  - JSON 字段：`format`、`type`、`path`、`file_id`、`file_version`（可用时）、`source`、`timestamp`、`dirty`、`truncated`、`context_before`、`context_after`、`text`、`comment`；正文映射校验通过时再写 `rangeId`、`ranges`、`paragraphs`、`coordinate`，截断时写 `full_length`。
   - `ranges` 是 UTF-16 半开区间 `[begin,end)`；投影是 `editor.getParagraphs()` 的正文段落按文档顺序用单个 LF 拼接，包含表格单元格内段落。`paragraphs` 带 `block_id`、`flattened_index` 和段内 UTF-16 `start`/`end`。接收方必须按 UTF-16 截取（例如 JS slice）；Python 字符串按 Unicode 码点索引，有 emoji 时不能直接拿来切偏移。
   - 只有选区 `scope.kind === 'body'` 且 `query({type:'selectedText'})` 与投影切片完全一致时才写全局范围。非正文选区或投影不一致时省略 `ranges`/`rangeId`/`paragraphs`/`coordinate`，保留文本、上下文和文件信息，**不伪造偏移**。`context_before`/`context_after` 各最多 120 个 UTF-16 单元，分别位于起始段和结束段；截断时后文按截断后的结束位置。`full_length` 是原始选区长度。
   - `file_id` 是本次打开实例生成的 UUID/回退标识；`file_version` 是 DSH 文件版本令牌；`dirty` 表示选区可能包含未保存内容。它们只是辅助信息，不是可从文件内部验证的标识。
-- 发送给 AI 的引用块原文以 `insertQuote(raw, summary)` 写入，`summary` 只控制输入框显示：`label = t('ai.selectionLabel')`、`title = 文件名`、`detail = 选区摘要`、`body = ""`。意见通过 `insertText(comment, span)` 紧随引用块写入，不加“修改意见：”前缀，也不插换行；DSH 的引用序列化会在最终 Markdown 中自动在引用块后加空行。
-- `appendQuoteToComposer(actions, { text, summary, comment })`：
+- `composeSelectionQuote(prepared, meta)` 把用户意见写入 payload 的 `comment`，并生成 `summary`：`label = t('ai.selectionLabel')`、`title = 文件名`、`detail = 选区摘要`、`body = 意见`。因此意见是引用块的一部分，点引用块的 × 会连同意见一起删除；悬停卡片的 `detail` 显示选区摘要、`body` 显示完整意见。
+- 发送给 AI 的引用块原文以 `insertQuote(raw, summary)` 写入；不再用 `insertText` 写意见。DSH 的引用序列化会把整段原文变成 Markdown 引用块。
+- `appendQuoteToComposer(actions, { text, summary })`：
   1. 插入点前已有内容或存在非折叠选区时，先在选区末尾插入 `\n` 分组，不替换草稿里已选中的文字；
   2. `insertQuote(text, summary)` 写入结构化引用块；
-  3. 重新 `captureInsertion()` 并折叠到末尾后，用 `insertText(comment, span)` 写入可编辑意见，失败最多重试三次；
-  4. 若 `insertQuote` 被拒绝，降级为纯文本 Markdown 引用块（每行加 `> `）+ 换行 + 意见；
-  5. 不 `setDraft()`、不提交、不删除已有草稿；`submit()` 不再由插件调用。
-- 意见不属于引用块，可在输入框里继续修改；删除引用块不会删除意见。`summary` 的悬停卡片由 DSH 原生 `QuotePreview` 渲染，只显示文件名和摘要，没有额外的文件图标。
+  3. 若 `insertQuote` 被拒绝，降级为纯文本 Markdown 引用块（每行加 `> `）；
+  4. 不 `setDraft()`、不提交、不删除已有草稿；`submit()` 不再由插件调用。
+- `summary` 的悬停卡片由 DSH 原生 `QuotePreview` 渲染，显示文件名、选区摘要和意见，没有额外的文件图标。插入后要修改意见，需要删除整个引用块后重新添加。
 - 插入位置遵循 DSH 的 `insertQuote` 语义：输入框当前光标/选区末尾，而不是插件可指定的草稿最末尾；确认后光标停在本组末尾，因此连续确认会按顺序累积。
 - 每次确认成功后清除该 owner 的选区发布，用户可重新选择下一段继续追加；取消时保留选区。
 - 输入框尚未就绪或写入失败时在对话框内显示错误，不静默失败。
@@ -117,16 +117,15 @@
 - AI 按钮只在有有效选区、标签页可见、当前 Session 输入框桥已挂载时出现；滚动编辑器会先隐藏按钮，需要重新选择。
 - 选区范围是生成引用时的快照。接收方能否直接按偏移命中，取决于它是否按 `coordinate.projection` 复现正文投影（包含表格单元格段落）；复现不了时应回退到 `text` + `context_before`/`context_after` + `paragraphs`。不包含表格内段落的读取器无法验证表格选区；页眉/页脚、脚注等非正文选区不写全局范围。
 - 偏移单位是 UTF-16 码元。Python 等按 Unicode 码点索引的运行时不能直接切片；有 emoji 或代理对时要正确转换，并先用 `text` 验证。
-- 悬停卡片使用 DSH 原生 `QuotePreview`，没有截图里单独的文件图标。意见在引用块外，删除引用块不会删除意见。
+- 悬停卡片使用 DSH 原生 `QuotePreview`，没有截图里单独的文件图标。意见属于原子引用块，删除引用块会连同意见一起删除；插入后要修改意见需删除后重新添加。输入框里的引用块宽度受限，长意见会被截断显示，悬停卡片可显示完整内容。
 - `file_id` 是每个打开实例的临时分组标识；`file_version`、`dirty` 只是时效提示，不是文件内可验证的标识。未保存的本地修改在磁盘上不存在，接收 AI 读取旧文件时可能无法理解未保存内容。
 - “文档选区”与意见不一定写入整段草稿的最末尾；若输入框当前光标位于草稿中间，新内容会落在该光标/选区末尾。
-- 引用写入成功但意见文字连续插入失败时，只在控制台记录，意见需要手动补上（不会重复插入引用）。
 - 目前仅处理 `.docx` 文档；如果以后支持其他格式，再把选区提取封装成按文档类型分派的适配层。
 
 ## 6. 验证方式
 
 - 静态：`npm run check` 校验包清单、本地化 JSON、图标、产物语法、模块注册格式、懒加载 chunk 引用。
-- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册，并评估懒加载 chunk 的模块导出；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，以及 `appendQuoteToComposer` 的引用与意见写入、已有草稿分组、拒绝 quote 时的纯文本降级和空意见拒绝。
+- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册，并评估懒加载 chunk 的模块导出；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。
 - 定位数据往返（临时脚本，不提交）：用一份含普通段落、重复句、表格单元格、emoji、空段和跨段内容的临时 DOCX 取出段落文本，调用构建后的 `buildSelectionReference` 生成 payload，再只根据带引用块的消息复现投影并定位；另让独立子代理独立解析同一消息。普通、重复、表格、emoji、跨段均可用偏移直接命中；插入段落后旧偏移失效，但用 `text` + 前后文仍能改到新的 `189–231`；截断在代理对边界不会切半。结果确认命中偏移依赖接收方复现同一投影，复现不了时回退到文本和上下文。
 - 冒烟（Host）：`node scripts/smoke-host.mjs` 用假 Session、文件系统和策略调用保存路由，覆盖成功写入、`stale`、只读拒绝、非 `.docx`、目录目标、缺失 Session 和无效 DOCX 字节。
 - 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览和阶段二的编辑/保存已在真实页面验证；阶段三的选区、AI 对话框、输入框回填和冲突提示仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。

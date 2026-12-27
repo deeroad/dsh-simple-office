@@ -305,19 +305,18 @@ export function buildSelectionReference(input) {
 }
 
 /**
- * Insert one structured selection quote and its editable comment at the
- * composer's current caret/selection end without replacing a selected draft
- * and without submitting. The comment stays outside the atomic quote chip so
- * the model can tell the selected passage from the user's request.
+ * Insert one structured, atomic selection quote at the composer's current
+ * caret/selection end without replacing a selected draft and without
+ * submitting. The user's comment is part of the quote payload and summary, so
+ * removing the quote removes the comment with it.
  * @param {object} actions - The session's InputActions.
- * @param {{ text: string, summary?: object, comment: string }} payload - Quote raw text, composer summary, and editable comment.
- * @returns {boolean} True when the quote (and, normally, the comment) reached the draft.
+ * @param {{ text: string, summary?: object }} payload - Quote raw text and composer summary.
+ * @returns {boolean} True when the quote reached the draft.
  */
 export function appendQuoteToComposer(actions, payload) {
   if (!actions) return false
   const text = String((payload && payload.text) || '').trim()
-  const comment = String((payload && payload.comment) || '').trim()
-  if (text === '' || comment === '') return false
+  if (text === '') return false
   try {
     const capture = () => {
       try {
@@ -366,25 +365,12 @@ export function appendQuoteToComposer(actions, payload) {
         inserted = false
       }
     }
-    if (inserted) {
-      if (typeof actions.insertText === 'function') {
-        let added = false
-        for (let attempt = 0; attempt < 3 && !added; attempt += 1) {
-          const span = collapse(capture())
-          if (!span) break
-          added = actions.insertText(comment, span) !== false
-        }
-        if (!added) {
-          console.error('[dsh-simple-office] quote was added but the comment was not; it can be typed after the quote')
-        }
-      }
-      return true
-    }
+    if (inserted) return true
 
     // A command claim or another composer lock can refuse the atomic chip; keep
     // the same content as plain text rather than losing the request.
     const quoted = text.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')
-    return insertPlain(`${quoted}\n${comment}`)
+    return insertPlain(quoted)
   } catch (error) {
     console.error('[dsh-simple-office] adding the quote failed', error)
     return false
@@ -419,6 +405,69 @@ export function formatSelectionQuote(payload, label) {
   if (mention !== null) lines.push(mention, '')
   lines.push(`[${marker}]`, JSON.stringify(payload, null, 2))
   return lines.join('\n')
+}
+
+/**
+ * Add the user's comment to one prepared selection and build the raw quote
+ * text and compact summary together. The comment is stored in the payload and
+ * as the quote summary body, making the quote and comment one atomic draft
+ * item: deleting the quote also deletes the comment.
+ * @param {{ payload: object, excerpt: string, truncated: boolean }} prepared - Selection data before the comment.
+ * @param {{ comment: string, label: string, title: string, truncatedLabel?: string }} meta - Comment and localized display labels.
+ * @returns {{ payload: object, summary: { label: string, title: string, detail: string, body: string }, text: string } | null} Quote submission data, or null when invalid.
+ */
+export function composeSelectionQuote(prepared, meta) {
+  if (!prepared || typeof prepared !== 'object' || !prepared.payload || typeof prepared.payload !== 'object') return null
+  const comment = typeof meta?.comment === 'string' ? meta.comment.trim() : ''
+  if (comment === '') return null
+  const label = typeof meta?.label === 'string' && meta.label !== '' ? meta.label : 'Document selection'
+  const title = typeof meta?.title === 'string' && meta.title !== '' ? meta.title : 'document.docx'
+  const truncatedLabel = typeof meta?.truncatedLabel === 'string' ? meta.truncatedLabel.trim() : ''
+  const payload = { ...prepared.payload, comment }
+  const detail = `${typeof prepared.excerpt === 'string' ? prepared.excerpt : ''}${prepared.truncated && truncatedLabel !== '' ? ` ${truncatedLabel}` : ''}`
+  return {
+    payload,
+    summary: { label, title, detail, body: comment },
+    text: formatSelectionQuote(payload, label),
+  }
+}
+
+/**
+ * Whether one keyboard event should act like clicking the dialog's confirm
+ * button. Shift+Enter and IME composition are left to the textarea.
+ * @param {object} event - Keyboard event, including a React synthetic event.
+ * @returns {boolean} True for an unmodified, non-composing Enter.
+ */
+export function isConfirmEnter(event) {
+  if (!event || event.key !== 'Enter') return false
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false
+  const native = event.nativeEvent ?? event
+  if (native?.isComposing === true || event.isComposing === true) return false
+  if (native?.keyCode === 229 || event.keyCode === 229) return false
+  return true
+}
+
+const FLUENT_AI_ICON = 'm14.88.28.35 1.07a2.2 2.2 0 0 0 1.4 1.4l1.07.35h.02a.42.42 0 0 1 0 .8l-1.07.35a2.2 2.2 0 0 0-1.4 1.4l-.35 1.07a.42.42 0 0 1-.8 0l-.35-1.07a2.2 2.2 0 0 0-1.4-1.4l-1.07-.35a.42.42 0 0 1 0-.8l1.07-.35a2.2 2.2 0 0 0 1.38-1.4l.35-1.07a.42.42 0 0 1 .8 0m4.9 7.93-.76-.25a1.6 1.6 0 0 1-1-1l-.25-.76a.3.3 0 0 0-.57 0l-.25.77a1.6 1.6 0 0 1-.98 1l-.77.24a.3.3 0 0 0 0 .57l.77.25a1.6 1.6 0 0 1 1 1l.24.77a.3.3 0 0 0 .58 0l.24-.77a1.6 1.6 0 0 1 1-1l.77-.24a.3.3 0 0 0 0-.57zM17.5 12q-.4 0-.73-.22a7 7 0 0 1-10.2 4.33l-.08-.04-.1-.02h-.18l-3.02.76.75-3.02.02-.1a.5.5 0 0 0-.07-.27A7 7 0 0 1 10.1 3a1.4 1.4 0 0 1 .86-.85l.22-.07A8 8 0 0 0 2 10v.35l.03.38q.15 1.53.83 2.89l.06.12-.9 3.64-.02.08v.08c.03.3.31.52.62.45l3.65-.91.12.06a8 8 0 0 0 11.37-5.16z'
+const FLUENT_CHECK_ICON = 'M3.37 10.17a.5.5 0 0 0-.74.66l4 4.5c.19.22.52.23.72.02l10.5-10.5a.5.5 0 0 0-.7-.7L7.02 14.27z'
+const FLUENT_CLOSE_ICON = 'm4.09 4.22.06-.07a.5.5 0 0 1 .63-.06l.07.06L10 9.29l5.15-5.14a.5.5 0 0 1 .63-.06l.07.06c.18.17.2.44.06.63l-.06.07L10.71 10l5.14 5.15c.18.17.2.44.06.63l-.06.07a.5.5 0 0 1-.63.06l-.07-.06L10 10.71l-5.15 5.14a.5.5 0 0 1-.63.06l-.07-.06a.5.5 0 0 1-.06-.63l.06-.07L9.29 10 4.15 4.85a.5.5 0 0 1-.06-.63l.06-.07z'
+
+/** Fluent UI System Icons art shared by the trigger and the dialog chrome. */
+function FluentGlyph({ className, children }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {children}
+    </svg>
+  )
+}
+
+function AiSparkleGlyph({ className }) {
+  return <FluentGlyph className={className}><path d={FLUENT_AI_ICON} /></FluentGlyph>
 }
 
 function errorMessage(error) {
@@ -1159,6 +1208,7 @@ export function apply(ctx) {
     const restoreFocusRef = React.useRef(false)
     const selectionPinRef = React.useRef(null)
     const titleId = React.useId()
+    const shortcutHintId = React.useId()
 
     const selection = snapshot.selection
     const actions = selection === null ? undefined : ai.actionsFor(selection.sessionId)
@@ -1230,17 +1280,19 @@ export function apply(ctx) {
         setDialogError(t('ai.insertFailed'))
         return
       }
-      const payload = prepared.payload
-      const summary = {
+      const composed = composeSelectionQuote(prepared, {
+        comment: note,
         label: t('ai.selectionLabel'),
         title: dialog.fileName || dialog.filePath || 'document.docx',
-        detail: `${prepared.excerpt}${prepared.truncated ? ` ${t('ai.selectionTruncated')}` : ''}`,
-        body: '',
+        truncatedLabel: t('ai.selectionTruncated'),
+      })
+      if (composed === null) {
+        setDialogError(t('ai.insertFailed'))
+        return
       }
       const inserted = appendQuoteToComposer(composerActions, {
-        text: formatSelectionQuote(payload, t('ai.selectionLabel')),
-        summary,
-        comment: note,
+        text: composed.text,
+        summary: composed.summary,
       })
       if (!inserted) {
         setDialogError(t('ai.insertFailed'))
@@ -1255,6 +1307,11 @@ export function apply(ctx) {
     }
 
     const handleAddToComposer = () => { confirm() }
+    const handleInstructionKeyDown = (event) => {
+      if (!isConfirmEnter(event)) return
+      event.preventDefault()
+      handleAddToComposer()
+    }
 
     const handleLayerKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -1309,22 +1366,7 @@ export function apply(ctx) {
           onMouseDown={(event) => { event.preventDefault() }}
           onClick={openDialog}
         >
-          <svg
-            className="dsh-simple-office-ai-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-            <circle cx="8.5" cy="11.5" r="0.8" fill="currentColor" stroke="none" />
-            <circle cx="12" cy="11.5" r="0.8" fill="currentColor" stroke="none" />
-            <circle cx="15.5" cy="11.5" r="0.8" fill="currentColor" stroke="none" />
-          </svg>
+          <AiSparkleGlyph className="dsh-simple-office-ai-icon" />
           {t('ai.buttonLabel')}
         </button>
       )
@@ -1354,14 +1396,21 @@ export function apply(ctx) {
             tabIndex={-1}
           >
             <div className="dsh-simple-office-ai-header">
-              <h2 id={titleId} className="dsh-simple-office-ai-title">{t('ai.dialogTitle')}</h2>
+              <div className="dsh-simple-office-ai-heading">
+                <span className="dsh-simple-office-ai-badge" aria-hidden="true">
+                  <AiSparkleGlyph className="dsh-simple-office-ai-badge-icon" />
+                </span>
+                <h2 id={titleId} className="dsh-simple-office-ai-title">{t('ai.dialogTitle')}</h2>
+              </div>
               <button
                 type="button"
                 className="dsh-simple-office-ai-close"
                 aria-label={t('ai.dialogClose')}
                 onClick={() => closeDialog(true)}
               >
-                <span aria-hidden="true">×</span>
+                <FluentGlyph className="dsh-simple-office-ai-close-icon">
+                  <path d={FLUENT_CLOSE_ICON} />
+                </FluentGlyph>
               </button>
             </div>
             <textarea
@@ -1369,8 +1418,11 @@ export function apply(ctx) {
               className="dsh-simple-office-ai-textarea"
               rows={4}
               aria-label={t('ai.instructionPlaceholder')}
+              aria-describedby={shortcutHintId}
               value={instruction}
               placeholder={t('ai.instructionPlaceholder')}
+              enterKeyHint="done"
+              onKeyDown={handleInstructionKeyDown}
               onChange={(event) => {
                 setInstruction(event.target.value)
                 if (dialogError !== '') setDialogError('')
@@ -1380,6 +1432,9 @@ export function apply(ctx) {
               <p className="dsh-simple-office-ai-error" role="alert">{dialogError}</p>
             ) : null}
             <div className="dsh-simple-office-ai-footer">
+              <p id={shortcutHintId} className="dsh-simple-office-ai-shortcuts">
+                {t('ai.keyboardHint')}
+              </p>
               <div className="dsh-simple-office-ai-actions">
                 <button
                   type="button"
@@ -1394,6 +1449,9 @@ export function apply(ctx) {
                   onClick={handleAddToComposer}
                   disabled={instruction.trim() === ''}
                 >
+                  <FluentGlyph className="dsh-simple-office-ai-button-icon">
+                    <path d={FLUENT_CHECK_ICON} />
+                  </FluentGlyph>
                   {t('ai.confirm')}
                 </button>
               </div>
