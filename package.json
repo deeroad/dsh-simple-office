@@ -19,6 +19,7 @@
     "index.js",
     "client.js",
     "client.docx.js",
+    "client.harfbuzz.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.png",

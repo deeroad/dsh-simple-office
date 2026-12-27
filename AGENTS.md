@@ -9,7 +9,7 @@
 
 - 不要自动修改 `package.json` 的 `version`；只有用户明确要求升级版本时才改。
 - 完成一个阶段性改动后检查 diff 并执行 `git commit`，只提交本阶段相关文件。
-- `client.js` 和 `client.docx.js` 是必须提交的构建产物。不要手工修改它们；改完源文件后运行构建。
+- `client.js`、`client.docx.js` 和 `client.harfbuzz.js` 是必须提交的构建产物。不要手工修改它们；改完源文件后运行构建。
 - 不要提交本地测试用 DOCX（`.gitignore` 已忽略 `/test*.docx`、`/*-test.docx`、`*.test.docx`）。
 
 ## 开发网络与构建环境
@@ -32,7 +32,8 @@
 - 用户意见同时写入引用 payload 的 `comment` 和引用摘要的 `body`，与引用块是一个原子单元；点引用块上的删除按钮时要连意见一起删除。
 - 对话框的 Enter / Shift+Enter 行为由 `isConfirmEnter()` 统一判定，需排除输入法组合状态；对话框按钮与图标沿用 Fluent UI System Icons（MIT），不要引入 Word 专有图标素材。
 - 修改 `buildSelectionReference`、`formatSelectionQuote`、`composeSelectionQuote`、`isConfirmEnter` 或 `appendQuoteToComposer` 时，同步更新 `scripts/smoke.mjs` 和外部模拟测试。
-- 字体注册通过 `src/client/font-file.js` 读取 `.ttf` 元数据、再由 `createFontSource` 写入 `DocxEditor.Root` 的字体配置；不要用 CSS 伪造字体列表，也不要把用户注册的字体持久化或嵌入 DOCX。字体只在当前编辑器内存中有效。
+- 字体注册通过 `src/client/font-file.js` 读取 `.ttf` / `.otf` 元数据、再由 `createFontSource` 写入 `DocxEditor.Root` 的字体配置；不要用 CSS 伪造字体列表，也不要把用户注册的字体持久化或嵌入 DOCX。字体只在当前编辑器内存中有效。
+- HarfBuzz 模块不能用同步 CJS 或 stub 代替：构建将它编成 `client.harfbuzz.js` 异步 factory，编辑器通过包装层注入的 `require.async("./client.harfbuzz.js")` 加载；`client.docx.js` 内的调用点由 `scripts/build-config.mjs` 改写。升级 `@docx-editor.dev/core` 时先重新验证这条加载链和 HarfBuzz 版本检查。
 - 选区引用格式在 payload 中带 `format` 版本；不兼容地改动字段或偏移约定时，要提升该格式版本并同步更新文档与测试。
 
 ## 文档入口

@@ -79,8 +79,10 @@ function nameScore(platformId, languageId, nameId) {
       : platformId === 1
         ? (languageId === 0 ? 200 : 100)
         : 50
-  // Typographic Family (16) is more precise than Legacy Family (1) when both exist.
-  if (nameId === 16) score += 50
+  // Word exposes the legacy family name per face (for example "Noto Sans SC
+  // Light"), so an installed face stays selectable as its own font. Typographic
+  // Family (16) would merge several of those faces into one dropdown entry.
+  if (nameId === 1) score += 50
   return score
 }
 

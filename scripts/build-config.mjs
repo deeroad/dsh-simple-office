@@ -1,4 +1,5 @@
 /** Shared esbuild configuration for the Client bundles and the notices generator. */
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,13 +16,26 @@ export const HOST_EXTERNALS = [
   'react/jsx-dev-runtime',
 ]
 
-/** Phase 1 passes `fonts={[]}`, so shaping never initializes; keep its top-level-await module out of the CJS bundle. */
-const STUB_HARFBUZZ = {
-  name: 'stub-harfbuzz',
+/**
+ * The HarfBuzz runtime module uses top-level await, so ship it as its own
+ * package-local async chunk. The engine's dynamic import becomes a DSH
+ * `require.async()` call; the chunk wrapper supplies that helper.
+ */
+export const ASYNC_IMPORT_HELPER = '__DSH_SIMPLE_OFFICE_IMPORT_CHUNK__'
+const REQUIRED_SHAPER_IMPORT = "import('./dist-TAILTLUC.js')"
+const HARFBUZZ_CHUNK = `${ASYNC_IMPORT_HELPER}('./client.harfbuzz.js')`
+
+const HARFBUZZ_IMPORT = {
+  name: 'harfbuzz-async-chunk',
   setup(build) {
-    build.onResolve({ filter: /dist-TAILTLUC\.js$/ }, () => ({
-      path: path.join(root, 'src/client/harfbuzz-stub.js'),
-    }))
+    build.onLoad({ filter: /@docx-editor\.dev[\\/]+core[\\/]+dist[\\/]+chunk-[^\\/]+\.js$/ }, async (args) => {
+      const source = await readFile(args.path, 'utf8')
+      if (!source.includes(REQUIRED_SHAPER_IMPORT)) return { contents: source, loader: 'js' }
+      return {
+        contents: source.replaceAll(REQUIRED_SHAPER_IMPORT, HARFBUZZ_CHUNK),
+        loader: 'js',
+      }
+    })
   },
 }
 
@@ -40,5 +54,5 @@ export const COMMON = {
   legalComments: 'inline',
   charset: 'utf8',
   logLevel: 'warning',
-  plugins: [STUB_HARFBUZZ],
+  plugins: [HARFBUZZ_IMPORT],
 }

@@ -22,7 +22,7 @@ assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-doc
 assert.equal(pkg.engines.dsh, '^0.3.0-rc.4')
 
 for (const name of [
-  'index.js', 'client.js', 'client.docx.js', 'cordis.patch.yml', 'icon.png',
+  'index.js', 'client.js', 'client.docx.js', 'client.harfbuzz.js', 'cordis.patch.yml', 'icon.png',
   'locale/en.json', 'locale/zh.json', 'README.md', 'THIRD_PARTY_NOTICES.md', 'docs/DESIGN.md',
   'licenses/Fluent-UI-System-Icons-MIT.txt',
 ]) {
@@ -51,8 +51,10 @@ assert.ok(patch.includes('id: dsh-simple-office'))
 
 const main = await read('client.js')
 const chunk = await read('client.docx.js')
+const harfbuzz = await read('client.harfbuzz.js')
 new vm.Script(main, { filename: 'client.js' })
 new vm.Script(chunk, { filename: 'client.docx.js' })
+new vm.Script(harfbuzz, { filename: 'client.harfbuzz.js' })
 
 assert.ok(main.startsWith('window.__ModuleLoader__.load({id:"dsh-simple-office",'))
 assert.ok(!main.includes('chunk:"client.docx.js"'))
@@ -69,14 +71,19 @@ assert.ok(chunk.includes('dsh-simple-office:last-color:'), 'lazy chunk is missin
 assert.ok(chunk.includes('registerFonts'), 'lazy chunk is missing the register-fonts menu action')
 assert.ok(chunk.includes('注册字体'), 'lazy chunk is missing the localized register-fonts label')
 assert.ok(chunk.includes('readTrueTypeMetadata'), 'lazy chunk is missing the TrueType metadata reader')
+assert.ok(chunk.includes('client.harfbuzz.js'), 'lazy chunk does not reference the async HarfBuzz chunk')
+assert.ok(!chunk.includes('HarfBuzz shaping is unavailable'), 'lazy chunk still contains the HarfBuzz stub')
 const host = await read('index.js')
 assert.ok(host.includes('/api/simple-office/save'), 'Host module does not register the save route')
 assert.ok(chunk.startsWith('window.__ModuleLoader__.load({id:"dsh-simple-office",chunk:"client.docx.js",'))
+assert.ok(harfbuzz.startsWith('window.__ModuleLoader__.load({id:"dsh-simple-office",chunk:"client.harfbuzz.js",factory:async require=>{'))
+assert.ok(!harfbuzz.includes('export{'), 'HarfBuzz chunk must be wrapped, not ESM')
+assert.ok(!harfbuzz.includes('import.meta'), 'HarfBuzz chunk still references import.meta')
 
 const allowedHostModules = new Set([
   'react', 'react-dom', 'react-dom/client', 'react-dom/server', 'react/jsx-runtime', 'react/jsx-dev-runtime',
 ])
-for (const [name, source] of [['client.js', main], ['client.docx.js', chunk]]) {
+for (const [name, source] of [['client.js', main], ['client.docx.js', chunk], ['client.harfbuzz.js', harfbuzz]]) {
   const requested = [...source.matchAll(/\brequire\("([^"]+)"\)/gu)].map(match => match[1])
   for (const specifier of new Set(requested)) {
     assert.ok(allowedHostModules.has(specifier), `${name} asks the host for unexpected module ${specifier}`)
@@ -85,5 +92,6 @@ for (const [name, source] of [['client.js', main], ['client.docx.js', chunk]]) {
 
 assert.ok(main.length < 200_000, 'client.js grew unexpectedly large; the editor should stay in the lazy chunk')
 assert.ok(chunk.length < 12_000_000, 'client.docx.js exceeds the expected bound')
+assert.ok(harfbuzz.length < 1_000_000, 'HarfBuzz chunk exceeds the expected bound')
 
 console.log('check: package manifest, metadata, bundles, and registration format look valid')

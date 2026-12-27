@@ -504,25 +504,34 @@ assert.equal(typeof chunkExports.DocxEditorBody, 'function')
 assert.equal(typeof chunkExports.readTrueTypeMetadata, 'function')
 assert.equal(typeof chunkExports.mergeFontSources, 'function')
 
-function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false, nameId = 16 }) {
-  const nameBytes = new Uint8Array(family.length * 2)
-  for (let index = 0; index < family.length; index += 1) {
-    const code = family.charCodeAt(index)
-    nameBytes[index * 2] = code >> 8
-    nameBytes[index * 2 + 1] = code & 0xff
-  }
-  const nameTable = new Uint8Array(6 + 12 + nameBytes.length)
+function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false, nameId = 16, names = [] }) {
+  const nameRecords = [{ family, nameId }, ...names].map(entry => {
+    const bytes = new Uint8Array(entry.family.length * 2)
+    for (let index = 0; index < entry.family.length; index += 1) {
+      const code = entry.family.charCodeAt(index)
+      bytes[index * 2] = code >> 8
+      bytes[index * 2 + 1] = code & 0xff
+    }
+    return { nameId: entry.nameId, bytes }
+  })
+  const stringOffset = 6 + nameRecords.length * 12
+  const nameTable = new Uint8Array(stringOffset + nameRecords.reduce((total, entry) => total + entry.bytes.length, 0))
   const nameView = new DataView(nameTable.buffer)
   nameView.setUint16(0, 0, false)
-  nameView.setUint16(2, 1, false)
-  nameView.setUint16(4, 18, false)
-  nameView.setUint16(6, 3, false)
-  nameView.setUint16(8, 1, false)
-  nameView.setUint16(10, 0x0409, false)
-  nameView.setUint16(12, nameId, false)
-  nameView.setUint16(14, nameBytes.length, false)
-  nameView.setUint16(16, 0, false)
-  nameTable.set(nameBytes, 18)
+  nameView.setUint16(2, nameRecords.length, false)
+  nameView.setUint16(4, stringOffset, false)
+  let stringCursor = stringOffset
+  nameRecords.forEach((entry, index) => {
+    const record = 6 + index * 12
+    nameView.setUint16(record, 3, false)
+    nameView.setUint16(record + 2, 1, false)
+    nameView.setUint16(record + 4, 0x0409, false)
+    nameView.setUint16(record + 6, entry.nameId, false)
+    nameView.setUint16(record + 8, entry.bytes.length, false)
+    nameView.setUint16(record + 10, stringCursor - stringOffset, false)
+    nameTable.set(entry.bytes, stringCursor)
+    stringCursor += entry.bytes.length
+  })
   const os2 = new Uint8Array(64)
   const os2View = new DataView(os2.buffer)
   os2View.setUint16(4, weight, false)
@@ -564,6 +573,14 @@ assert.deepEqual(
   JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({ family: 'Legacy Sans', nameId: 1 })))),
   { family: 'Legacy Sans', weight: 400, style: 'normal' },
 )
+assert.deepEqual(
+  JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({
+    family: 'Legacy Sans',
+    nameId: 1,
+    names: [{ family: 'Typographic Sans', nameId: 16 }],
+  })))),
+  { family: 'Legacy Sans', weight: 400, style: 'normal' },
+)
 {
   const first = { id: 'a', request: { family: 'Smoke Sans', weight: 400, style: 'normal' } }
   const bold = { id: 'b', request: { family: 'Smoke Sans', weight: 700, style: 'normal' } }
@@ -572,4 +589,36 @@ assert.deepEqual(
   assert.deepEqual(JSON.parse(JSON.stringify(merged)).map(source => source.id), ['c', 'b'])
 }
 
-console.log('smoke: client.js registers the DOCX preview; the lazy chunk evaluates and exports the editor and font helpers')
+// The shaper chunk uses top-level await and initializes HarfBuzz when its async
+// factory runs. Node's vm gives it a browser-like window without inventing a
+// full DOM; the WASM is fetched from the data URL embedded by the build.
+const harfbuzzCode = await readFile(path.join(root, 'client.harfbuzz.js'), 'utf8')
+let harfbuzzLoaded
+const harfbuzzSandbox = {
+  window: { __ModuleLoader__: { load(registration) { harfbuzzLoaded = registration } } },
+  console,
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  queueMicrotask,
+  URL,
+  URLSearchParams,
+  TextEncoder,
+  TextDecoder,
+  AbortController,
+  AbortSignal,
+  performance,
+  crypto,
+  atob,
+  btoa,
+  fetch,
+}
+vm.runInNewContext(harfbuzzCode, harfbuzzSandbox, { filename: 'client.harfbuzz.js' })
+assert.ok(harfbuzzLoaded, 'client.harfbuzz.js did not call window.__ModuleLoader__.load')
+assert.equal(harfbuzzLoaded.chunk, 'client.harfbuzz.js')
+const harfbuzzExports = await harfbuzzLoaded.factory(require)
+assert.equal(typeof harfbuzzExports.versionString, 'function')
+assert.match(harfbuzzExports.versionString(), /^\d+\.\d+\.\d+$/u)
+
+console.log('smoke: client.js registers the DOCX preview; the lazy chunks evaluate, load HarfBuzz, and export font helpers')

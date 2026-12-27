@@ -549,7 +549,6 @@ export function MinimalMenubar({ locale, onSave, canSave, onRegisterFonts, regis
         ref={fontInputRef}
         className="dsh-so-file-input"
         type="file"
-        accept=".ttf,font/ttf"
         multiple
         hidden
         onChange={handleFontInput}

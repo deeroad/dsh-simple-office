@@ -17,10 +17,14 @@ import { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
 /** One stable empty font list until the reader registers a local font. */
 const EMPTY_FONTS = []
 
+/** The engine's hard ceiling per font face; the default shaping limit is lower. */
+const MAX_FONT_BYTES = 64 * 1024 * 1024
+const FONT_SHAPING = { maxFontBytes: MAX_FONT_BYTES }
+
 const FONT_REGISTRATION_TEXT = {
   zh: {
     title: '无法注册字体',
-    onlyTtf: '仅支持 .ttf 文件',
+    onlyFont: '仅支持 .ttf / .otf 字体文件',
     unsupported: '不是有效的 TrueType/OpenType 字体',
     truncated: '字体文件不完整',
     collection: '不支持字体集合（.ttc）文件',
@@ -32,7 +36,7 @@ const FONT_REGISTRATION_TEXT = {
   },
   en: {
     title: 'Could not register fonts',
-    onlyTtf: 'Only .ttf files are supported',
+    onlyFont: 'Only .ttf / .otf font files are supported',
     unsupported: 'Not a valid TrueType/OpenType font',
     truncated: 'The font file is incomplete',
     collection: 'Font collections (.ttc) are not supported',
@@ -127,14 +131,18 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     const failures = []
     for (const file of selected) {
       const name = typeof file?.name === 'string' && file.name !== '' ? file.name : 'font.ttf'
-      if (!/\.ttf$/iu.test(name)) {
-        failures.push(`${name}: ${text.onlyTtf}`)
+      if (!/\.(?:ttf|otf)$/iu.test(name)) {
+        failures.push(`${name}: ${text.onlyFont}`)
+        continue
+      }
+      if (typeof file.size === 'number' && file.size > MAX_FONT_BYTES) {
+        failures.push(`${name}: ${text.overLimit}`)
         continue
       }
       try {
         const bytes = new Uint8Array(await file.arrayBuffer())
         const metadata = readTrueTypeMetadata(bytes)
-        const result = createFontSource(bytes, metadata)
+        const result = createFontSource(bytes, metadata, { maxFontBytes: MAX_FONT_BYTES })
         if ('source' in result) {
           accepted.push(result.source)
         } else {
@@ -163,6 +171,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
           <DocxEditor.Root
             document={bytes}
             fonts={fonts}
+            fontShaping={FONT_SHAPING}
             mode="edit"
             colorMode={colorMode}
             locale={editorLocale}

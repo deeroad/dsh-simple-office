@@ -8,8 +8,9 @@ DeepSeek Harness 的 Word 文档插件：在右侧栏打开、编辑、保存 `.
 
 - **DSH Client 插件**：使用 `documentPreviews`、`sidebar.right.tab.document`、`shell.overlay`、`conversation.composer.dock` 等扩展点；界面跟随 DSH 的明暗主题和语言。当前要求 `engines.dsh: ^0.3.0-rc.4`。
 - **DOCX 引擎**：EigenPal [DOCX Editor](https://github.com/eigenpal/docx-editor) `@docx-editor.dev/core`、`react`、`i18n` 2.46.0（Apache-2.0），负责解析、分页渲染、编辑命令和保存；未使用 Pro 包。
+- **字体 shaping**：需要字体时按需加载同包内的 HarfBuzz 15.0.0 WASM；`client.harfbuzz.js` 是带顶层 await 的异步 chunk，由 DOCX Editor 的字体加载路径触发，不在打开文档时预先加载。
 - **文件读写**：用 DSH `workspaceFiles.readBytes` 读取文件字节；用插件自己的 Host 路由 `POST /api/simple-office/save` 保存，并校验 Session、文件版本、`.docx` 类型与沙箱策略。
-- **构建**：esbuild 0.28.2。`client.js` 是插件入口，`client.docx.js` 是按需加载的编辑器 chunk；React 由 DSH 宿主提供，不重复打包。
+- **构建**：esbuild 0.28.2。`client.js` 是插件入口，`client.docx.js` 是按需加载的编辑器 chunk，`client.harfbuzz.js` 是字体 shaping chunk；React 由 DSH 宿主提供，不重复打包。
 - **图标**：Microsoft Fluent UI System Icons 1.1.348（MIT）；菜单栏、AI 触发按钮和 AI 对话框统一使用。
 - **测试**：Node.js 22+；静态检查、Client 冒烟、Host 冒烟分别由 `scripts/check.mjs`、`scripts/smoke.mjs`、`scripts/smoke-host.mjs` 执行。
 
@@ -19,7 +20,7 @@ DeepSeek Harness 的 Word 文档插件：在右侧栏打开、编辑、保存 `.
 
 - 从对话交付卡片、文件链接或文件树打开 `.docx`，右侧栏默认使用 **Simple Office** 渲染器；DSH 自带的 **Office** 预览仍可在文档查看器下拉菜单中切换。
 - 固定为编辑模式，不显示“编辑 / 建议 / 查看”切换。顶部菜单栏提供精简的 Word 风格操作：撤销/重做、格式刷、清除格式、字体、字号、加粗、底纹颜色、字体颜色和“更多”命令。
-- **菜单 → 注册字体** 可一次选择多个 `.ttf` 文件；读取字体的字体族、字重和斜体信息后，会注册进当前编辑器并加入字体下拉列表顶部。只支持 `.ttf`，不持久化、不嵌入 DOCX，也不会安装到系统；刷新或重新打开编辑器后需要重新选择。
+- **菜单 → 注册字体** 可一次选择多个 `.ttf` / `.otf` 文件；读取字体的字体族、字重和斜体信息后，会注册进当前编辑器并加入字体下拉列表顶部。文件选择器不再用 `accept` 限制 MIME（Android 文件提供方常把字体标记成不同类型，会漏掉文件），选中后由插件校验扩展名和内容。注册结果不持久化、不嵌入 DOCX，也不会安装到系统；刷新或重新打开编辑器后需要重新选择。
 - 底纹颜色和字体颜色会记住最后一次选择；右下角提供缩放控制，打开时按当前宽度固定初始比例。
 - 保存状态条显示已保存/未保存/保存中；有加载失败、编辑器异常和保存失败状态及重试入口。
 
@@ -53,7 +54,7 @@ dsh plugin --profile web add <path-to-this-checkout>
 
 1. 在 DSH 中启用 **Simple Office**。
 2. 打开一个 `.docx`；默认在右侧栏打开，也可以切换到 DSH 自带的只读 **Office** 查看器。
-3. 需要额外字体时，点击 **菜单 → 注册字体**，选择本机 `.ttf` 文件；注册后从字体下拉列表选择并应用。
+3. 需要额外字体时，点击 **菜单 → 注册字体**，选择本机 `.ttf` / `.otf` 文件；注册后从字体下拉列表选择并应用。
 4. 编辑后用 **保存** 或 `Ctrl+S` / `Cmd+S` 写回文件。
 5. 出现外部修改提示时，选择重新加载或保留本地修改。
 6. 选中文字，点击 **AI编辑**，填写意见后按 `Enter` 或点 **确定** 加入输入框；重复操作可累积多个引用，最后在输入框中手动发送。
@@ -69,16 +70,16 @@ npm run check
 npm run smoke
 ```
 
-- 改源码后必须重新构建；`client.js` 和 `client.docx.js` 是提交到 git 的产物，不要手工编辑。
+- 改源码后必须重新构建；`client.js`、`client.docx.js` 和 `client.harfbuzz.js` 是提交到 git 的产物，不要手工编辑。
 - 本机 `/sdcard` 为 noexec 时，把 esbuild 二进制放到可执行目录并通过 `ESBUILD_BINARY_PATH` 指定（具体命令见 [AGENTS.md](AGENTS.md)）。
 - `npm run check` 检查包清单、本地化文件、图标、bundle 语法和模块注册格式。
-- `npm run smoke` 检查 Client 注册、选区 payload/意见/storage 逻辑、快捷键判定、TTF 元数据解析与字体合并，以及 Host 保存路由的成功、冲突、拒绝和非法输入路径。
+- `npm run smoke` 检查 Client 注册、选区 payload/意见/storage 逻辑、快捷键判定、TTF 元数据解析与字体合并、HarfBuzz chunk 初始化，以及 Host 保存路由的成功、冲突、拒绝和非法输入路径。
 - 改动第三方依赖或图标许可说明时运行 `npm run notices`。
 
 ## 已知限制
 
 - 仅支持编辑 `.docx`；`.xlsx`、`.pptx`、PDF、修订/批注/协作等 DOCX Editor Pro 功能尚未支持。
-- 默认不打包字体。通过 **注册字体** 导入的 `.ttf` 只保存在当前编辑器的内存中，不会嵌入或写入 DOCX，也不会安装到系统；刷新页面、重新打开文档或切换查看器后需重新注册。当前构建仍屏蔽 HarfBuzz shaping，字体虽然会进入编辑器字体配置，复杂文本/CJK 的行与分页仍可能回退到浏览器测量，需以实际页面结果为准。仅 `.ttf` 可注册；`.ttc`、非字体文件或损坏文件会在浏览器提示错误。
+- 默认不打包字体。通过 **注册字体** 导入的 `.ttf` / `.otf` 只保存在当前编辑器的内存中，不会嵌入或写入 DOCX，也不会安装到系统；刷新页面、重新打开文档或切换查看器后需重新注册。单字体 face 上限为 64 MiB；`.ttc` 集合、非字体文件或损坏文件会在浏览器提示错误。只注册部分字重/样式时，粗体、斜体或文档里的其他字重仍可能使用最近字重、合成样式或回退字体。
 - 保存会覆盖原文件且没有备份；只保护页面关闭/刷新，切换查看器或关闭标签页会丢弃未保存修改。
 - AI 引用中的偏移是生成时的快照，且单位是 UTF-16 码元；接收方必须能复现对应投影，否则应回退到 `text` + `context_before`/`context_after`。页眉/脚注等非正文选区不提供全局范围，表格选区要求读取器包含表格段落。
 - `file_id` 是每次打开实例的临时标识；`file_version` 与 `dirty` 只是时效提示，不能从 DOCX 内部独立验证。未保存的本地修改在磁盘上还不存在。
