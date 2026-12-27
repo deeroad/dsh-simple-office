@@ -23,7 +23,7 @@
 
 - 改动源码后至少运行：`npm run build`、`npm run check`、`npm run smoke`。不要只检查源码而跳过构建产物检查。
 - 涉及 DOCX Editor 或其他打包依赖、第三方图标许可时，运行 `npm run notices`，同步更新 `THIRD_PARTY_NOTICES.md`。
-- 涉及界面、交互、数据结构或已知限制时，同步更新 `README.md` 和 `docs/DESIGN.md`；中英文界面文案保持同步。
+- `README.md` 是项目功能的入口清单：**每次新增、修改或移除功能，都必须在同一次改动中同步更新 `README.md`**；交互、数据协议或已知限制变化时同时更新 `docs/DESIGN.md`，中英文界面文案保持同步。
 - 改完插件后重新把它应用到当前 DSH profile，并明确告诉用户需要刷新 DSH 页面才能看到 UI 变化。没有浏览器控制时，不要声称已做视觉验证；单元测试和模拟只代表逻辑验证。
 
 ## 关键实现约束
