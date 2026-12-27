@@ -2,7 +2,8 @@
  * A compact, single-row formatting bar for the right sidebar.
  *
  * Order and visual language follow the requested minimal ribbon: 菜单 ▼ | undo redo
- * painter clear | font size B highlight font color | ⋯ 更多.
+ * painter clear | font size B highlight font color | ⋯ 更多. Menu icons are
+ * adapted from Microsoft Fluent UI System Icons 1.1.348 (MIT); see THIRD_PARTY_NOTICES.md.
  * All editor commands go through DOCX Editor's command hooks so active/disabled
  * states and execution stay in sync with the document.
  */
@@ -76,6 +77,28 @@ const CloseMenuContext = React.createContext(() => {})
 const SELECT_ALL_COMMAND = { type: 'selectAll' }
 const INCREASE_FONT_COMMAND = { type: 'increaseFontSize' }
 const DECREASE_FONT_COMMAND = { type: 'decreaseFontSize' }
+const LAST_COLOR_PREFIX = 'dsh-simple-office:last-color:'
+
+function readStoredColor(slot, colors, clearValue, fallback) {
+  try {
+    if (typeof localStorage === 'undefined') return fallback
+    const stored = localStorage.getItem(`${LAST_COLOR_PREFIX}${slot}`)
+    if (stored === null) return fallback
+    if (stored === clearValue) return clearValue
+    const match = colors.find(([value]) => value.toLowerCase() === stored.toLowerCase())
+    return match ? match[0] : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeStoredColor(slot, value) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(`${LAST_COLOR_PREFIX}${slot}`, value)
+  } catch {
+    // Storage can be unavailable in private or restricted webviews.
+  }
+}
 
 function noopMouseDown(event) {
   event.preventDefault()
@@ -99,13 +122,24 @@ function Icon({ children, className }) {
   )
 }
 
+function FluentIcon({ children }) {
+  return (
+    <svg className="dsh-so-fluent-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  )
+}
+
 const ICONS = {
-  menu: <Icon className="dsh-so-icon"><path d="M4 7h16M4 12h16M4 17h16" /></Icon>,
-  undo: <Icon className="dsh-so-icon"><path d="M9 14 4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-2" /></Icon>,
-  redo: <Icon className="dsh-so-icon"><path d="m15 14 5-5-5-5" /><path d="M20 9H10a6 6 0 0 0 0 12h2" /></Icon>,
-  clear: <Icon className="dsh-so-icon"><path d="M6 19h12" /><path d="m8 15 8-8-3-3-8 8 3 3Z" /><path d="m11 8 3 3" /><path d="m14 11 4-4a2 2 0 0 0-3-3l-4 4" /></Icon>,
-  painter: <Icon className="dsh-so-icon"><path d="m14 4 6 6-4 4-6-6 4-4Z" /><path d="m10 8-5 5 3 3 5-5" /><path d="m8 16-2 4 4-2" /></Icon>,
-  more: <Icon className="dsh-so-icon"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none" /></Icon>,
+  menu: <FluentIcon><path d="M2 4.5c0-.28.22-.5.5-.5h15a.5.5 0 0 1 0 1h-15a.5.5 0 0 1-.5-.5m0 5c0-.28.22-.5.5-.5h15a.5.5 0 0 1 0 1h-15a.5.5 0 0 1-.5-.5m.5 4.5a.5.5 0 0 0 0 1h15a.5.5 0 0 0 0-1z" /></FluentIcon>,
+  undo: <FluentIcon><path d="M5 2.5a.5.5 0 0 0-1 0v4.9c0 .33.27.6.6.6h4.9a.5.5 0 0 0 0-1H5.9l3.48-3.02a4 4 0 0 1 5.25 6.04l-8.17 7.1a.5.5 0 0 0 .65.76l8.17-7.1a5 5 0 0 0-6.56-7.55L5 6.46z" /></FluentIcon>,
+  redo: <FluentIcon><path d="M15 2.5a.5.5 0 0 1 1 0v4.9a.6.6 0 0 1-.6.6h-4.9a.5.5 0 0 1 0-1h3.6l-3.48-3.02a4 4 0 1 0-5.24 6.04l8.17 7.1a.5.5 0 1 1-.66.76l-8.17-7.1a5 5 0 1 1 6.56-7.55L15 6.46z" /></FluentIcon>,
+  clear: <FluentIcon><path d="M6 2c.2 0 .4.13.47.32l3.5 8.95a.5.5 0 0 1-.94.37L8.01 9H4l-1.04 2.68a.5.5 0 1 1-.94-.36l3.5-9A.5.5 0 0 1 6 2m0 1.88L4.4 8H7.6zM11.5 2c.28 0 .5.22.5.5v3.52a2.5 2.5 0 0 1 2.26-1.3q1.33 0 2.15 1 .82.99.82 2.64l-.01.42-.05-.05a2.5 2.5 0 0 0-1.15-.65 3 3 0 0 0-.53-1.62q-.54-.7-1.48-.7-.9 0-1.47.72-.44.56-.54 1.37v1.03q.08.64.37 1.12L11 11.37V2.5c0-.28.22-.5.5-.5M9.44 16.47a1.5 1.5 0 0 1 0-2.13l4.9-4.9a1.5 1.5 0 0 1 2.13 0l2.1 2.1a1.5 1.5 0 0 1-.01 2.12L14.22 18h2.53a.5.5 0 1 1 0 1h-4.1a1.5 1.5 0 0 1-1.12-.44zm5.61-6.32-3.6 3.6 2.8 2.8 3.6-3.6a.5.5 0 0 0 0-.7l-2.1-2.1a.5.5 0 0 0-.7 0m-1.5 7.1-2.8-2.8-.6.6a.5.5 0 0 0 0 .7l2.1 2.1c.19.2.5.2.7 0z" /></FluentIcon>,
+  painter: <FluentIcon><path d="M5.5 2a.5.5 0 0 0-.5.5V11c0 1.1.9 2 2 2h1v3a2 2 0 1 0 4 0v-3h1a2 2 0 0 0 2-2V2.5a.5.5 0 0 0-.5-.5zm.5 8h8v1a1 1 0 0 1-1 1h-1.5a.5.5 0 0 0-.5.5V16a1 1 0 1 1-2 0v-3.5a.5.5 0 0 0-.5-.5H7a1 1 0 0 1-1-1zm8-1H6V3h4v1.5a.5.5 0 0 0 1 0V3h1v2.5a.5.5 0 0 0 1 0V3h1z" /></FluentIcon>,
+  highlight: <FluentIcon><path d="M3.5 2c.28 0 .5.22.5.5v4c0 .28.22.5.5.5h11a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 1 0v4c0 .65-.42 1.2-1 1.41V9a2 2 0 0 1-2 2v2.07a2 2 0 0 1-1.1 1.8l-6.18 3.08A.5.5 0 0 1 6 17.5V11a2 2 0 0 1-2-2V7.91c-.58-.2-1-.76-1-1.41v-4c0-.28.22-.5.5-.5M5 8v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8zm2 3v5.7l5.45-2.73a1 1 0 0 0 .55-.9V11z" /></FluentIcon>,
+  bold: <FluentIcon><path d="M5.5 4.25C5.5 3.56 6.06 3 6.75 3h3.5a4 4 0 0 1 3.17 6.44c.9.7 1.58 1.8 1.58 3.31A4.23 4.23 0 0 1 10.75 17h-4c-.69 0-1.25-.56-1.25-1.25zM8 11v3.5h2.75c.81 0 1.75-.62 1.75-1.75S11.56 11 10.75 11zm0-2.5h2.25a1.5 1.5 0 1 0 0-3H8z" /></FluentIcon>,
+  more: <FluentIcon><path d="M6.25 10a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0m5 0a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0M15 11.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5" /></FluentIcon>,
+  chevron: <FluentIcon><path d="M15.85 7.65c.2.2.2.5 0 .7l-5.46 5.49a.55.55 0 0 1-.78 0L4.15 8.35a.5.5 0 1 1 .7-.7L10 12.8l5.15-5.16c.2-.2.5-.2.7 0" /></FluentIcon>,
   fit: <Icon className="dsh-so-icon"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" /></Icon>,
 }
 
@@ -144,7 +178,7 @@ function Dropdown({ label, icon, children, align = 'start', className = '' }) {
       >
         {icon}
         <span>{label}</span>
-        <span className="dsh-so-caret" aria-hidden="true">▾</span>
+        <span className="dsh-so-caret" aria-hidden="true">{ICONS.chevron}</span>
       </button>
       {open ? (
         <CloseMenuContext.Provider value={close}>
@@ -242,17 +276,17 @@ function CommandButton({ slot, command, label, icon, active, className = '' }) {
   )
 }
 
-function SplitColorButton({ slot, label, icon, colors, clearValue, clearLabel }) {
+function SplitColorButton({ slot, label, icon, colors, clearValue, clearLabel, defaultValue }) {
   const state = useEditorValueCommand(slot)
-  const current = typeof state.value === 'string' ? state.value : ''
-  const lower = current.toLowerCase()
+  const [lastValue, setLastValue] = React.useState(() => readStoredColor(slot, colors, clearValue, defaultValue))
+  const lower = lastValue.toLowerCase()
   const active = colors.find(([value]) => value.toLowerCase() === lower)
-  const currentHex = /^[0-9A-Fa-f]{6}$/u.test(current) ? current : null
-  // text.color stores a 6-hex value; text.highlight stores an ST_HighlightColor name.
-  const useCurrentHex = slot === 'text.color' && currentHex !== null
-  const mainValue = active ? active[0] : (useCurrentHex ? currentHex : colors[0][0])
-  const currentCss = active ? active[1] : (useCurrentHex ? `#${currentHex}` : 'transparent')
+  const isClear = lastValue === clearValue
+  const mainValue = active ? active[0] : (isClear ? clearValue : colors[0][0])
+  const currentCss = active ? active[1] : 'transparent'
   const apply = (value) => {
+    setLastValue(value)
+    writeStoredColor(slot, value)
     state.execute(value)
   }
   return (
@@ -279,7 +313,7 @@ function SplitColorButton({ slot, label, icon, colors, clearValue, clearLabel })
             <div className="dsh-so-swatches">
               <button
                 type="button"
-                className="dsh-so-swatch dsh-so-swatch--none"
+                className={`dsh-so-swatch dsh-so-swatch--none${isClear ? ' is-active' : ''}`}
                 title={clearLabel}
                 aria-label={clearLabel}
                 onMouseDown={noopMouseDown}
@@ -414,20 +448,22 @@ export function MinimalMenubar({ locale, onSave, canSave }) {
       <FontSelect labels={labels} />
       <SizeSelect labels={labels} />
 
-      <CommandButton slot="text.bold" label={labels.bold} icon={<span className="dsh-so-glyph dsh-so-glyph--bold">B</span>} />
+      <CommandButton slot="text.bold" label={labels.bold} icon={ICONS.bold} />
       <SplitColorButton
         slot="text.highlight"
         label={labels.highlight}
         clearValue="none"
         clearLabel={labels.noColor}
         colors={HIGHLIGHT_COLORS}
-        icon={<Icon className="dsh-so-icon"><path d="m9 14 7-7 3 3-7 7H9v-3Z" /><path d="M5 20h14" /></Icon>} />
+        defaultValue="yellow"
+        icon={ICONS.highlight} />
       <SplitColorButton
         slot="text.color"
         label={labels.fontColor}
         clearValue="auto"
         clearLabel={labels.automatic}
         colors={FONT_COLORS}
+        defaultValue="FF0000"
         icon={<span className="dsh-so-glyph dsh-so-glyph--color">A</span>} />
 
       <Dropdown label={labels.more} icon={ICONS.more} align="end" className="dsh-so-more">

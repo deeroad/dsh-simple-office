@@ -24,6 +24,7 @@ assert.equal(pkg.engines.dsh, '^0.3.0-rc.4')
 for (const name of [
   'index.js', 'client.js', 'client.docx.js', 'cordis.patch.yml', 'icon.png',
   'locale/en.json', 'locale/zh.json', 'README.md', 'THIRD_PARTY_NOTICES.md', 'docs/DESIGN.md',
+  'licenses/Fluent-UI-System-Icons-MIT.txt',
 ]) {
   assert.ok(await exists(name), `missing required file: ${name}`)
   if (name.endsWith('.js')) {
@@ -60,6 +61,8 @@ assert.ok(main.includes('require.async'))
 assert.ok(main.includes('api/simple-office/save'), 'client bundle does not call the Host save route')
 assert.ok(main.includes('shell.overlay'), 'client bundle does not register the AI overlay')
 assert.ok(main.includes('conversation.composer.dock'), 'client bundle does not register the composer bridge')
+assert.ok(main.includes('dsh-so-fluent-icon'), 'client bundle is missing the Fluent icon styles')
+assert.ok(chunk.includes('dsh-simple-office:last-color:'), 'lazy chunk is missing the color memory keys')
 const host = await read('index.js')
 assert.ok(host.includes('/api/simple-office/save'), 'Host module does not register the save route')
 assert.ok(chunk.startsWith('window.__ModuleLoader__.load({id:"dsh-simple-office",chunk:"client.docx.js",'))

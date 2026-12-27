@@ -7,7 +7,8 @@
 已实现：
 
 - 点击对话里的 `.docx` 交付卡片、文件链接或文件树条目，在 DSH 右侧栏打开文档。默认选中 **Simple Office** 渲染器；DSH 自带的 **Office** 预览仍保留在文档查看器下拉菜单里。
-- 编辑器上方是一条精简单行菜单栏，顺序为：**菜单 ▼ | 撤销 重做 格式刷 清除格式 | 字体 ▼ 字号 ▼ B 底纹颜色 字体颜色 | ⋯ 更多**；白底浅描边、紧凑图标，文案跟随 DSH 中英文界面。文字样式、段落样式、插入、对齐、列表、行距等其余命令集中在「更多」里。文档固定以编辑模式打开，没有“编辑 / 建议 / 查看”切换；窄侧栏会自动把次要按钮收起。右下角有缩放浮条：适应宽度、缩小、百分比（点击恢复 100%）、放大。文档打开时按当前宽度计算一次缩放比例并固定，之后调整侧栏宽度不会自动重排；只有手动点击缩放按钮或适应宽度图标才会改变比例。
+- 编辑器上方是一条精简单行菜单栏，顺序为：**菜单 ▼ | 撤销 重做 格式刷 清除格式 | 字体 ▼ 字号 ▼ B 底纹颜色 字体颜色 | ⋯ 更多**；白底浅描边、紧凑图标，文案跟随 DSH 中英文界面。文字样式、段落样式、插入、对齐、列表、行距等其余命令集中在「更多」里。文档固定以编辑模式打开，没有“编辑 / 建议 / 查看”切换；窄侧栏会自动把次要按钮收起。
+- 菜单栏图标使用 Microsoft 开源的 Fluent UI System Icons（MIT）中与最新 Word 视觉风格一致的线框图标；Word 应用自带图标是微软的专有资源，没有直接再分发。底纹颜色与字体颜色会记住最后一次选择，刷新后仍作为菜单栏按钮的默认颜色。右下角有缩放浮条：适应宽度、缩小、百分比（点击恢复 100%）、放大。文档打开时按当前宽度计算一次缩放比例并固定，之后调整侧栏宽度不会自动重排；只有手动点击缩放按钮或适应宽度图标才会改变比例。
 - 显式保存：点击 **保存** 按钮或按 `Ctrl+S` / `Cmd+S`，把修改写回原文件，不会自动保存。
 - 顶部细状态条左侧显示 **已保存**、**未保存** 或 **保存中…**，右侧是刷新和保存两个图标按钮：刷新会重新从磁盘加载文档（丢弃未保存修改），保存写入原文件。保存进行中继续做的修改，仍会记为下一次保存的未保存内容。
 - 保存通过插件自己的鉴权 Host 路由完成；它遵循会话的 DSH 文件策略，并要求文件自打开或上次保存后没有被改动。如果文件已在磁盘上变化，保存会被拒绝，不会静默覆盖。
@@ -111,4 +112,4 @@ ESBUILD_BINARY_PATH=~/.cache/dsh-simple-office-build/esbuild npm run notices
 
 ## 第三方软件
 
-DOCX Editor 由 EigenPal 开发。`@docx-editor.dev/core`、`@docx-editor.dev/react` 和 `@docx-editor.dev/i18n` 使用 Apache-2.0，未使用 Pro 包。许可文本和声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 以及 `licenses/` 目录。
+DOCX Editor 由 EigenPal 开发。`@docx-editor.dev/core`、`@docx-editor.dev/react` 和 `@docx-editor.dev/i18n` 使用 Apache-2.0，未使用 Pro 包。菜单栏图标改编自 Microsoft Fluent UI System Icons（`@fluentui/svg-icons` 1.1.348，MIT）。许可文本和声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 以及 `licenses/` 目录（图标许可见 [Fluent-UI-System-Icons-MIT.txt](licenses/Fluent-UI-System-Icons-MIT.txt)）。

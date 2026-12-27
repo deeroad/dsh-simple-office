@@ -552,20 +552,28 @@
   height: 15px;
 }
 
+.dsh-simple-office-editor-host .dsh-so-fluent-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .dsh-simple-office-editor-host .dsh-so-caret {
-  font-size: 9px;
-  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   opacity: 0.65;
   margin-left: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-caret .dsh-so-fluent-icon {
+  width: 10px;
+  height: 10px;
 }
 
 .dsh-simple-office-editor-host .dsh-so-glyph {
   font-size: 14px;
   line-height: 1;
-}
-
-.dsh-simple-office-editor-host .dsh-so-glyph--bold {
-  font-weight: 700;
 }
 
 .dsh-simple-office-editor-host .dsh-so-glyph--color {

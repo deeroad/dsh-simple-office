@@ -135,5 +135,14 @@ for (const entry of generated) {
   }
 }
 
+lines.push('## Menu bar icons')
+lines.push('')
+lines.push('The menu bar icons are adapted from Microsoft Fluent UI System Icons (`@fluentui/svg-icons` 1.1.348, MIT):')
+lines.push('')
+lines.push('```text')
+lines.push((await readFile(path.join(root, 'licenses', 'Fluent-UI-System-Icons-MIT.txt'), 'utf8')).trimEnd())
+lines.push('```')
+lines.push('')
+
 await writeFile(path.join(root, 'THIRD_PARTY_NOTICES.md'), `${lines.join('\n').replace(/\n+$/u, '')}\n`)
 console.log(`notices: wrote THIRD_PARTY_NOTICES.md for ${generated.length} bundled packages`)
