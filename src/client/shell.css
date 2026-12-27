@@ -369,36 +369,6 @@
   outline-offset: 2px;
 }
 
-.dsh-simple-office-ai-source {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.dsh-simple-office-ai-source-path {
-  overflow-wrap: anywhere;
-}
-
-.dsh-simple-office-ai-checkbox {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 8px;
-  color: var(--dsw-alias-label-primary);
-  white-space: nowrap;
-  vertical-align: middle;
-  cursor: pointer;
-}
-
-.dsh-simple-office-ai-checkbox input {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--dsw-alias-brand-primary);
-}
-
 .dsh-simple-office-ai-textarea {
   display: block;
   width: 100%;

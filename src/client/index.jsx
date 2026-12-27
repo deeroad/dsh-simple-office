@@ -19,26 +19,15 @@ const DOCX_CHUNK = './client.docx.js'
 const FILE_PREFIX = 'dsh-resource://file/'
 const SAVE_ROUTE = 'api/simple-office/save'
 const AI_QUOTE_LIMIT = 8000
-const APPLY_FILE_STORAGE_KEY = 'dsh-simple-office:ai-apply-file'
-
-function readApplyFilePreference() {
-  try {
-    if (typeof localStorage === 'undefined') return true
-    return localStorage.getItem(APPLY_FILE_STORAGE_KEY) !== 'false'
-  } catch {
-    return true
-  }
-}
-
-function writeApplyFilePreference(value) {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(APPLY_FILE_STORAGE_KEY, value ? 'true' : 'false')
-    }
-  } catch {
-    // Storage can be unavailable in private or restricted webviews.
-  }
-}
+const SELECTION_FORMAT = 'simple-office/selection@1'
+const SELECTION_CONTEXT_LIMIT = 120
+const SELECTION_PREVIEW_LIMIT = 180
+const SELECTION_PROJECTION = 'body paragraphs in document order (including table-cell paragraphs), joined with one LF'
+const SELECTION_COORDINATE = Object.freeze({
+  unit: 'utf16',
+  projection: SELECTION_PROJECTION,
+  range: '[begin,end)',
+})
 
 export const inject = [
   'slots',
@@ -47,8 +36,6 @@ export const inject = [
   'remote',
   'remote.workspaceFiles',
   'theme',
-  'sessions',
-  'conversation',
 ]
 
 /** One shared lazy-chunk request; a failed load is forgotten so Retry can fetch again. */
@@ -86,6 +73,17 @@ export function parseSessionFileAddress(address) {
   }
 }
 
+/** Opaque per-open-document id; the path and file_version remain the durable locators. */
+function makeFileId() {
+  try {
+    const uuid = globalThis.crypto?.randomUUID?.()
+    if (typeof uuid === 'string' && uuid !== '') return uuid
+  } catch {
+    // Fall through to the non-crypto id for restricted webviews.
+  }
+  return `so-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 /**
  * Shared selection + composer-action state between the document body, the
  * session-scoped composer bridge, and the root-scoped AI overlay.
@@ -94,7 +92,6 @@ function createAiStore() {
   let snapshot = { selection: null, actionsRevision: 0 }
   const listeners = new Set()
   const actionSets = new Map()
-  const fileReferences = new Map()
   const emit = () => {
     for (const listener of [...listeners]) listener()
   }
@@ -134,42 +131,193 @@ function createAiStore() {
       emit()
     },
     actionsFor(sessionId) { return actionSets.get(sessionId) },
-    setFileReference(sessionId, present) {
-      if (!sessionId) return
-      if (present) fileReferences.set(sessionId, true)
-      else fileReferences.delete(sessionId)
-    },
-    clearFileReference(sessionId, present) {
-      if (!sessionId || !present) return
-      fileReferences.delete(sessionId)
-    },
-    hasFileReference(sessionId) { return fileReferences.get(sessionId) === true },
+  }
+}
+
+function normalizeSelectionText(value) {
+  return typeof value === 'string' ? value.replace(/\r\n?/gu, '\n') : ''
+}
+
+function isHighSurrogateUnit(unit) {
+  return unit >= 0xD800 && unit <= 0xDBFF
+}
+
+function isLowSurrogateUnit(unit) {
+  return unit >= 0xDC00 && unit <= 0xDFFF
+}
+
+/** Clip text to UTF-16 code units without cutting a surrogate pair in half. */
+export function truncateSelectionText(text, limit = AI_QUOTE_LIMIT) {
+  const value = normalizeSelectionText(text)
+  const cap = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : AI_QUOTE_LIMIT
+  if (value.length <= cap) return value
+  let end = cap
+  if (end > 0 && isHighSurrogateUnit(value.charCodeAt(end - 1))) end -= 1
+  return value.slice(0, end)
+}
+
+function selectionContextBefore(text, offset) {
+  const end = Math.max(0, Math.min(text.length, offset))
+  let start = Math.max(0, end - SELECTION_CONTEXT_LIMIT)
+  if (start > 0 && start < end && isLowSurrogateUnit(text.charCodeAt(start))) start += 1
+  return text.slice(start, end)
+}
+
+function selectionContextAfter(text, offset) {
+  const start = Math.max(0, Math.min(text.length, offset))
+  let end = Math.min(text.length, start + SELECTION_CONTEXT_LIMIT)
+  if (end > start && end < text.length && isHighSurrogateUnit(text.charCodeAt(end - 1))) end -= 1
+  return text.slice(start, end)
+}
+
+function selectionPreview(text) {
+  const collapsed = normalizeSelectionText(text).replace(/\s+/gu, ' ').trim()
+  const clipped = truncateSelectionText(collapsed, SELECTION_PREVIEW_LIMIT)
+  return clipped.length < collapsed.length ? `${clipped}…` : clipped
+}
+
+function locateSelectionParagraph(paragraphs, position) {
+  if (!Number.isFinite(position) || position < 0) return null
+  for (let index = 0; index < paragraphs.length; index += 1) {
+    const paragraph = paragraphs[index]
+    if (position > paragraph.end) continue
+    if (position < paragraph.start) return null
+    return { index, offset: position - paragraph.start }
+  }
+  return null
+}
+
+/**
+ * Turn one DOCX selection plus the editor's paragraph model into the structured
+ * payload sent to AI. Offsets are UTF-16 code units over the body paragraphs
+ * joined by one LF. When that projection cannot be verified, the payload keeps
+ * the selected text and context but omits the global range fields.
+ * @param {object} input - Paragraphs, editor range, selected text, document identity, and capture metadata.
+ * @returns {{ payload: object, text: string, originalLength: number, truncated: boolean, excerpt: string } | null} Resolved selection reference, or null when there is no text.
+ */
+export function buildSelectionReference(input) {
+  if (!input || typeof input !== 'object') return null
+  const selectedText = normalizeSelectionText(input.selectedText)
+  if (selectedText.trim() === '') return null
+  const limit = Number.isFinite(input.limit) ? Math.max(1, Math.trunc(input.limit)) : AI_QUOTE_LIMIT
+  const paragraphs = []
+  let cursor = 0
+  for (const source of Array.isArray(input.paragraphs) ? input.paragraphs : []) {
+    if (!source || typeof source.blockId !== 'string' || typeof source.text !== 'string') continue
+    const text = normalizeSelectionText(source.text)
+    const start = cursor
+    const end = start + text.length
+    paragraphs.push({ blockId: source.blockId, text, start, end })
+    cursor = end + 1
+  }
+  const byBlock = new Map()
+  for (let index = 0; index < paragraphs.length; index += 1) {
+    if (!byBlock.has(paragraphs[index].blockId)) byBlock.set(paragraphs[index].blockId, index)
+  }
+  const resolveEndpoint = (endpoint) => {
+    if (!endpoint || typeof endpoint !== 'object' || typeof endpoint.blockId !== 'string' || typeof endpoint.offset !== 'number' || !Number.isFinite(endpoint.offset)) return null
+    const index = byBlock.get(endpoint.blockId)
+    if (index === undefined) return null
+    const paragraph = paragraphs[index]
+    const offset = Math.max(0, Math.min(paragraph.text.length, Math.trunc(endpoint.offset)))
+    return { index, offset, position: paragraph.start + offset }
+  }
+  const anchor = resolveEndpoint(input.range && input.range.anchor)
+  const head = resolveEndpoint(input.range && input.range.head)
+  const scope = input.range && input.range.scope
+  const bodyScope = scope === undefined || scope === null || scope.kind === 'body'
+  const hasEndpoints = anchor !== null && head !== null
+  const startPosition = hasEndpoints ? Math.min(anchor.position, head.position) : null
+  const endPosition = hasEndpoints ? Math.max(anchor.position, head.position) : null
+  let globalRange = null
+  if (hasEndpoints && bodyScope && endPosition > startPosition) {
+    const projection = paragraphs.map(paragraph => paragraph.text).join('\n')
+    const projected = projection.slice(startPosition, endPosition)
+    if (projected === selectedText) {
+      const text = truncateSelectionText(projected, limit)
+      globalRange = {
+        begin: startPosition,
+        end: startPosition + text.length,
+        text,
+      }
+    }
+  }
+  const text = globalRange ? globalRange.text : truncateSelectionText(selectedText, limit)
+  const truncated = text.length < selectedText.length
+  const contextStart = globalRange ? globalRange.begin : startPosition
+  const contextEnd = globalRange ? globalRange.end : endPosition
+  const startParagraph = contextStart === null ? null : locateSelectionParagraph(paragraphs, contextStart)
+  const endParagraph = contextEnd === null ? null : locateSelectionParagraph(paragraphs, contextEnd)
+  const contextBefore = startParagraph === null
+    ? ''
+    : selectionContextBefore(paragraphs[startParagraph.index].text, startParagraph.offset)
+  const contextAfter = endParagraph === null || (!globalRange && truncated)
+    ? ''
+    : selectionContextAfter(paragraphs[endParagraph.index].text, endParagraph.offset)
+  let paragraphRanges
+  if (globalRange) {
+    paragraphRanges = []
+    for (let index = 0; index < paragraphs.length; index += 1) {
+      const paragraph = paragraphs[index]
+      const start = Math.max(globalRange.begin, paragraph.start)
+      const end = Math.min(globalRange.end, paragraph.end)
+      if (start < end) {
+        paragraphRanges.push({
+          block_id: paragraph.blockId,
+          flattened_index: index,
+          start: start - paragraph.start,
+          end: end - paragraph.start,
+        })
+      } else if (paragraph.start === paragraph.end && paragraph.start > globalRange.begin && paragraph.start < globalRange.end) {
+        paragraphRanges.push({ block_id: paragraph.blockId, flattened_index: index, start: 0, end: 0 })
+      }
+    }
+  }
+  const fileId = typeof input.fileId === 'string' ? input.fileId : ''
+  const payload = {
+    format: SELECTION_FORMAT,
+    type: 'local',
+    path: typeof input.path === 'string' ? input.path : '',
+    file_id: fileId,
+    ...(typeof input.fileVersion === 'string' && input.fileVersion !== '' ? { file_version: input.fileVersion } : {}),
+    source: 'doc',
+    timestamp: typeof input.timestamp === 'number' ? input.timestamp : Date.now(),
+    ...(globalRange === null ? {} : {
+      rangeId: `${fileId}#doc!${globalRange.begin}-${globalRange.end}`,
+      ranges: [{ begin: globalRange.begin, end: globalRange.end, length: globalRange.text.length }],
+      ...(paragraphRanges && paragraphRanges.length > 0 ? { paragraphs: paragraphRanges } : {}),
+      coordinate: { ...SELECTION_COORDINATE },
+    }),
+    dirty: input.dirty === true,
+    truncated,
+    ...(truncated ? { full_length: selectedText.length } : {}),
+    context_before: contextBefore,
+    context_after: contextAfter,
+    text,
+  }
+  return {
+    payload,
+    text,
+    originalLength: selectedText.length,
+    truncated,
+    excerpt: selectionPreview(text),
   }
 }
 
 /**
- * Insert a clearly labeled quote + instruction block at the composer's current
- * caret/selection end (DSH's insertQuote semantics), without replacing selected
- * draft text and without submitting. The sent block reads:
- *
- *   > <selected text>
- *   修改意见：<instruction>
- *
- * A source-file reference, when enabled, is inserted separately as a real DSH
- * reference chip before this block. The labeled instruction stays OUTSIDE the
- * atomic quote chip so the model can tell the quoted passage from the request.
+ * Insert one structured selection quote and its editable comment at the
+ * composer's current caret/selection end without replacing a selected draft
+ * and without submitting. The comment stays outside the atomic quote chip so
+ * the model can tell the selected passage from the user's request.
  * @param {object} actions - The session's InputActions.
- * @param {{ text: string, summary?: object, instruction: string, instructionPrefix: string, truncatedNotice?: string }} payload - Selected text, composer summary, labeled instruction and optional truncation notice.
- * @returns {boolean} True when the quote (and, normally, the instruction) reached the draft.
+ * @param {{ text: string, summary?: object, comment: string }} payload - Quote raw text, composer summary, and editable comment.
+ * @returns {boolean} True when the quote (and, normally, the comment) reached the draft.
  */
 export function appendQuoteToComposer(actions, payload) {
   if (!actions) return false
   const text = String((payload && payload.text) || '').trim()
-  const instruction = String((payload && payload.instruction) || '').trim()
-  const prefix = String((payload && payload.instructionPrefix) || '').trim()
-  if (text === '' || instruction === '') return false
-  const truncation = (payload && payload.truncatedNotice) ? `\n${payload.truncatedNotice}` : ''
-  const instructionLine = `${prefix}${instruction}${truncation}`
+  const comment = String((payload && payload.comment) || '').trim()
+  if (text === '' || comment === '') return false
   try {
     const capture = () => {
       try {
@@ -187,12 +335,12 @@ export function appendQuoteToComposer(actions, payload) {
       if (typeof end !== 'number') return span
       return { ...span, start: end, end }
     }
-    const insertPlain = (text) => {
+    const insertPlain = (value) => {
       if (typeof actions.insertText !== 'function') return false
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const span = collapse(capture())
         if (!span) return false
-        if (actions.insertText(text, span) !== false) return true
+        if (actions.insertText(value, span) !== false) return true
       }
       return false
     }
@@ -224,10 +372,10 @@ export function appendQuoteToComposer(actions, payload) {
         for (let attempt = 0; attempt < 3 && !added; attempt += 1) {
           const span = collapse(capture())
           if (!span) break
-          added = actions.insertText(`\n${instructionLine}`, span) !== false
+          added = actions.insertText(comment, span) !== false
         }
         if (!added) {
-          console.error('[dsh-simple-office] quote was added but the instruction was not; it can be typed after the quote')
+          console.error('[dsh-simple-office] quote was added but the comment was not; it can be typed after the quote')
         }
       }
       return true
@@ -236,7 +384,7 @@ export function appendQuoteToComposer(actions, payload) {
     // A command claim or another composer lock can refuse the atomic chip; keep
     // the same content as plain text rather than losing the request.
     const quoted = text.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n')
-    return insertPlain(`${quoted}\n${instructionLine}`)
+    return insertPlain(`${quoted}\n${comment}`)
   } catch (error) {
     console.error('[dsh-simple-office] adding the quote failed', error)
     return false
@@ -255,13 +403,22 @@ export function formatFileMentionForPath(value) {
   return /\s/u.test(path) ? `@"${path}"` : `@${path}`
 }
 
-function truncateSelectionText(text, limit) {
-  if (text.length <= limit) return text
-  let end = limit
-  const unit = text.charCodeAt(end - 1)
-  // Do not cut a UTF-16 surrogate pair in half.
-  if (unit >= 0xD800 && unit <= 0xDBFF) end -= 1
-  return text.slice(0, end)
+/**
+ * Build the raw text of one selection quote: a file mention line, a readable
+ * marker, and the structured payload. DSH's quote node adds the Markdown
+ * blockquote prefix when the message is sent.
+ * @param {object} payload - Structured selection reference.
+ * @param {string} label - Localized marker label such as `文档选区`.
+ * @returns {string} Complete quote text, or an empty string for an invalid payload.
+ */
+export function formatSelectionQuote(payload, label) {
+  if (!payload || typeof payload !== 'object') return ''
+  const marker = typeof label === 'string' && label !== '' ? label : 'Document selection'
+  const lines = []
+  const mention = formatFileMentionForPath(payload.path)
+  if (mention !== null) lines.push(mention, '')
+  lines.push(`[${marker}]`, JSON.stringify(payload, null, 2))
+  return lines.join('\n')
 }
 
 function errorMessage(error) {
@@ -399,6 +556,8 @@ export function apply(ctx) {
     const editorRef = React.useRef(null)
     const baseVersionRef = React.useRef(undefined)
     const loadedAddressRef = React.useRef(null)
+    const absolutePathRef = React.useRef(null)
+    const fileIdRef = React.useRef({ key: null, id: null })
 
     const publishSelection = React.useCallback((instance) => {
       const context = selectionContextRef.current
@@ -408,8 +567,9 @@ export function apply(ctx) {
       }
       let text = ''
       let rect = null
+      let range = null
       try {
-        const range = typeof instance.getSelectionRange === 'function' ? instance.getSelectionRange() : null
+        range = typeof instance.getSelectionRange === 'function' ? instance.getSelectionRange() : null
         const collapsed = range !== null
           && range.anchor.blockId === range.head.blockId
           && range.anchor.offset === range.head.offset
@@ -424,12 +584,21 @@ export function apply(ctx) {
         ai.clearSelection(context.owner)
         return
       }
-      const normalized = typeof text === 'string' ? text.trim() : ''
-      if (normalized === '' || !rect) {
+      const rawText = typeof text === 'string' ? text : ''
+      if (rawText.trim() === '' || !rect) {
         ai.clearSelection(context.owner)
         return
       }
-      const truncated = normalized.length > AI_QUOTE_LIMIT
+      const capturedRange = {
+        anchor: { blockId: range.anchor.blockId, offset: range.anchor.offset },
+        head: { blockId: range.head.blockId, offset: range.head.offset },
+        ...(range.scope ? { scope: { ...range.scope } } : {}),
+      }
+      const owner = context.owner
+      const sessionId = context.sessionId
+      const filePath = context.filePath
+      const fileName = context.fileName
+      const fileKey = `${sessionId ?? ''}\u0000${filePath}`
       const retain = typeof instance.retainSelection === 'function'
         ? () => {
             try {
@@ -449,17 +618,51 @@ export function apply(ctx) {
             }
           }
         : null
+      // The paragraph model can be much larger than the selected span. Read it
+      // only when the user actually adds the quote, not while dragging a selection.
+      const prepare = () => {
+        let paragraphs = []
+        try {
+          const entries = typeof instance.getParagraphs === 'function' ? instance.getParagraphs() : []
+          if (Array.isArray(entries)) {
+            paragraphs = entries.map(entry => ({
+              blockId: entry && entry.blockId,
+              text: entry && entry.text,
+            }))
+          }
+        } catch (error) {
+          console.error('[dsh-simple-office] reading the paragraph model failed', error)
+        }
+        try {
+          let identity = fileIdRef.current
+          if (identity.key !== fileKey || typeof identity.id !== 'string' || identity.id === '') {
+            identity = { key: fileKey, id: makeFileId() }
+            fileIdRef.current = identity
+          }
+          return buildSelectionReference({
+            paragraphs,
+            range: capturedRange,
+            selectedText: rawText,
+            path: absolutePathRef.current || filePath,
+            fileId: identity.id,
+            fileVersion: baseVersionRef.current,
+            dirty: dirtyRef.current,
+            timestamp: Date.now(),
+          })
+        } catch (error) {
+          console.error('[dsh-simple-office] building the selection reference failed', error)
+          return null
+        }
+      }
       ai.setSelection({
-        owner: context.owner,
-        sessionId: context.sessionId,
-        filePath: context.filePath,
-        fileName: context.fileName,
-        text: truncated ? truncateSelectionText(normalized, AI_QUOTE_LIMIT) : normalized,
-        originalLength: normalized.length,
-        truncated,
+        owner,
+        sessionId,
+        filePath,
+        fileName,
         rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left },
         retain,
         release,
+        prepare,
       })
     }, [])
 
@@ -519,6 +722,7 @@ export function apply(ctx) {
       pendingRequestRef.current = null
       editorRef.current = null
       baseVersionRef.current = undefined
+      absolutePathRef.current = null
       setDirty(false)
       setSaving(false)
       setExternalChange(false)
@@ -538,6 +742,9 @@ export function apply(ctx) {
             if (!active || controller.signal.aborted) return
             if (result.ok) {
               baseVersionRef.current = result.value.version
+              absolutePathRef.current = typeof result.value.absolutePath === 'string'
+                ? result.value.absolutePath
+                : null
               loadedAddressRef.current = resourceAddress
               pendingRequestRef.current = null
               if (requestRef.current) requestRef.current.loaded(result.value.version)
@@ -604,6 +811,7 @@ export function apply(ctx) {
       dirtyRef.current = false
       editorRef.current = null
       baseVersionRef.current = undefined
+      absolutePathRef.current = null
       pendingRequestRef.current = null
       setDirty(false)
       setExternalChange(false)
@@ -633,6 +841,7 @@ export function apply(ctx) {
             return
           }
           baseVersionRef.current = result.value.version
+          if (typeof result.value.absolutePath === 'string') absolutePathRef.current = result.value.absolutePath
           pendingRequestRef.current = null
           if (requestRef.current) requestRef.current.loaded(result.value.version)
           setExternalChange(false)
@@ -923,17 +1132,11 @@ export function apply(ctx) {
   function ComposerActionsBridge(props) {
     const sessionId = props.sessionId
     const inputActions = props.inputActions
-    const hasFileReference = props.useInput(state => state.occurrences.some(occurrence => occurrence.appearance === 'file'))
     React.useEffect(() => {
       if (!sessionId || !inputActions) return undefined
       ai.setActions(sessionId, inputActions)
       return () => { ai.clearActions(sessionId, inputActions) }
     }, [sessionId, inputActions])
-    React.useEffect(() => {
-      if (!sessionId) return undefined
-      ai.setFileReference(sessionId, hasFileReference)
-      return () => { ai.clearFileReference(sessionId, hasFileReference) }
-    }, [sessionId, hasFileReference])
     return null
   }
 
@@ -950,7 +1153,6 @@ export function apply(ctx) {
     const [dialog, setDialog] = React.useState(null)
     const [instruction, setInstruction] = React.useState('')
     const [dialogError, setDialogError] = React.useState('')
-    const [applyFile, setApplyFile] = React.useState(readApplyFilePreference)
     const layerRef = React.useRef(null)
     const textareaRef = React.useRef(null)
     const previousFocusRef = React.useRef(null)
@@ -1009,7 +1211,7 @@ export function apply(ctx) {
       setDialog(null)
     }
 
-    const confirm = (sendNow) => {
+    const confirm = () => {
       if (!dialog) return
       const composerActions = ai.actionsFor(dialog.sessionId)
       if (!composerActions) {
@@ -1018,56 +1220,31 @@ export function apply(ctx) {
       }
       const note = instruction.trim()
       if (note === '') return
-      const source = dialog.filePath || dialog.fileName || 'document.docx'
-      if (applyFile && !ai.hasFileReference(dialog.sessionId)) {
-        const mention = formatFileMentionForPath(source)
-        let added = false
-        if (mention !== null) {
-          try {
-            const binding = ctx.sessions.binding(dialog.sessionId)
-            if (binding !== undefined) {
-              const sessionInput = ctx.conversation.input.for(binding.ctx)
-              added = sessionInput.addReferences([{
-                source: 'reference',
-                ref: mention,
-                label: dialog.fileName || source,
-                appearance: 'file',
-                clipboardText: mention,
-              }])
-            }
-          } catch (error) {
-            console.error('[dsh-simple-office] adding the file reference failed', error)
-          }
-        }
-        if (!added) {
-          setDialogError(t('ai.referenceFailed'))
-          return
-        }
+      let prepared = null
+      try {
+        prepared = typeof dialog.prepare === 'function' ? dialog.prepare() : null
+      } catch (error) {
+        console.error('[dsh-simple-office] preparing the selection reference failed', error)
       }
-      const preview = dialog.text.length > 160 ? `${dialog.text.slice(0, 160)}…` : dialog.text
+      if (!prepared || !prepared.payload) {
+        setDialogError(t('ai.insertFailed'))
+        return
+      }
+      const payload = prepared.payload
       const summary = {
-        label: t('ai.quoteLabel'),
-        title: source,
-        detail: `${t('ai.selectedText')} · ${dialog.originalLength} ${t('ai.charUnit')}`,
-        body: preview,
+        label: t('ai.selectionLabel'),
+        title: dialog.fileName || dialog.filePath || 'document.docx',
+        detail: `${prepared.excerpt}${prepared.truncated ? ` ${t('ai.selectionTruncated')}` : ''}`,
+        body: '',
       }
       const inserted = appendQuoteToComposer(composerActions, {
-        text: dialog.text,
+        text: formatSelectionQuote(payload, t('ai.selectionLabel')),
         summary,
-        instruction: note,
-        instructionPrefix: t('ai.instructionPrefix'),
-        truncatedNotice: dialog.truncated ? t('ai.quoteTruncated') : '',
+        comment: note,
       })
       if (!inserted) {
         setDialogError(t('ai.insertFailed'))
         return
-      }
-      if (sendNow === true && typeof composerActions.submit === 'function') {
-        try {
-          composerActions.submit()
-        } catch (error) {
-          console.error('[dsh-simple-office] submitting the composer failed', error)
-        }
       }
       releaseSelectionPin()
       ai.clearSelection(dialog.owner)
@@ -1077,10 +1254,7 @@ export function apply(ctx) {
       setDialogError('')
     }
 
-    // Named, argument-free click handlers: a React click event must never be
-    // mistaken for the sendNow flag.
-    const handleAddToComposer = () => { confirm(false) }
-    const handleSendNow = () => { confirm(true) }
+    const handleAddToComposer = () => { confirm() }
 
     const handleLayerKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -1190,23 +1364,6 @@ export function apply(ctx) {
                 <span aria-hidden="true">×</span>
               </button>
             </div>
-            <p className="dsh-simple-office-ai-source">
-              <span className="dsh-simple-office-ai-source-path">
-                {dialog.filePath || dialog.fileName}
-              </span>
-              <label className="dsh-simple-office-ai-checkbox">
-                <input
-                  type="checkbox"
-                  checked={applyFile}
-                  onChange={(event) => {
-                    const next = event.target.checked
-                    setApplyFile(next)
-                    writeApplyFilePreference(next)
-                  }}
-                />
-                <span>{t('ai.applyFileLabel')}</span>
-              </label>
-            </p>
             <textarea
               ref={textareaRef}
               className="dsh-simple-office-ai-textarea"
@@ -1238,14 +1395,6 @@ export function apply(ctx) {
                   disabled={instruction.trim() === ''}
                 >
                   {t('ai.confirm')}
-                </button>
-                <button
-                  type="button"
-                  className="dsh-simple-office-button primary"
-                  onClick={handleSendNow}
-                  disabled={instruction.trim() === '' || typeof ai.actionsFor(dialog.sessionId)?.submit !== 'function'}
-                >
-                  {t('ai.sendNow')}
                 </button>
               </div>
             </div>

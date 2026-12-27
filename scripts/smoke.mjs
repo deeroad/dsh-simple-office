@@ -50,7 +50,7 @@ require.async = async (specifier) => {
 const plugin = loaded.factory(require)
 assert.equal(typeof plugin.apply, 'function')
 assert.ok(Array.isArray(plugin.inject))
-for (const service of ['slots', 'locale', 'documentPreviews', 'remote.workspaceFiles', 'theme', 'sessions', 'conversation']) {
+for (const service of ['slots', 'locale', 'documentPreviews', 'remote.workspaceFiles', 'theme']) {
   assert.ok(plugin.inject.includes(service), `plugin does not inject ${service}`)
 }
 
@@ -120,14 +120,18 @@ for (const locale of ['en', 'zh']) {
 }
 assert.equal(dictionaries[0].dicts.zh['ai.buttonLabel'], 'AI编辑')
 assert.equal(dictionaries[0].dicts.zh['ai.dialogTitle'], 'AI编辑')
-assert.equal(dictionaries[0].dicts.zh['ai.sendNow'], '立即发送')
+assert.equal(dictionaries[0].dicts.zh['ai.selectionLabel'], '文档选区')
+assert.equal(dictionaries[0].dicts.zh['ai.selectionTruncated'], '（选区已截断）')
 assert.equal(dictionaries[0].dicts.zh['ai.confirm'], '加入输入框')
-assert.equal(dictionaries[0].dicts.en['ai.sendNow'], 'Send now')
-assert.equal(dictionaries[0].dicts.zh['ai.applyFileLabel'], '是否引用')
+assert.equal(dictionaries[0].dicts.en['ai.selectionLabel'], 'Document selection')
 assert.equal(dictionaries[0].dicts.zh['ai.instructionPlaceholder'], '说说你想怎么修改')
+assert.equal(dictionaries[0].dicts.zh['ai.sendNow'], undefined)
+assert.equal(dictionaries[0].dicts.zh['ai.applyFileLabel'], undefined)
+assert.equal(dictionaries[0].dicts.zh['ai.quoteLabel'], undefined)
+assert.equal(dictionaries[0].dicts.zh['ai.instructionPrefix'], undefined)
 assert.equal(dictionaries[0].dicts.zh['ai.instructionLabel'], undefined)
 assert.equal(dictionaries[0].dicts.zh['ai.confirmHint'], undefined)
-assert.equal(dictionaries[0].dicts.zh['ai.referenceFailed'], '没能把文件引用加入输入框，请重试。')
+assert.equal(dictionaries[0].dicts.zh['ai.insertFailed'], '没能把选区加入输入框，请重试。')
 assert.equal(boundNamespace, 'simpleOffice')
 
 assert.equal(definitions.length, 1)
@@ -196,34 +200,35 @@ const buildActions = (initialDraft, refuseQuote = false, selection = null) => {
     },
   }
 }
-const quoteSummary = { label: 'Quote', title: 'a.docx', detail: 'Selected text · 5 characters', body: 'hello' }
-const payload = (overrides = {}) => ({
-  text: '预览检查',
+const quoteSummary = { label: 'Document selection', title: 'a.docx', detail: 'hello', body: '' }
+const quoteText = '@doc\n{\n  "type": "local"\n}'
+const insertionPayload = (overrides = {}) => ({
+  text: quoteText,
   summary: quoteSummary,
-  instruction: '把这段改成一句对账的古诗',
-  instructionPrefix: '修改意见：',
+  comment: '把这段改成一句对账的古诗',
   ...overrides,
 })
 {
   const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload()), true)
-  assert.deepEqual(fixture.calls[0], ['quote', '预览检查', quoteSummary])
-  assert.deepEqual(fixture.calls[1], ['text', '\n修改意见：把这段改成一句对账的古诗'])
-  assert.equal(fixture.draft(), '预览检查\n修改意见：把这段改成一句对账的古诗')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload()), true)
+  assert.deepEqual(fixture.calls[0], ['quote', quoteText, quoteSummary])
+  assert.deepEqual(fixture.calls[1], ['text', '把这段改成一句对账的古诗'])
+  assert.equal(fixture.calls.length, 2)
+  assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
 }
 {
   const fixture = buildActions('existing draft')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: 'tighten' })), true)
   assert.deepEqual(fixture.calls.map(call => call[0]), ['text', 'quote', 'text'])
   assert.deepEqual(fixture.calls[0], ['text', '\n'])
-  assert.equal(fixture.draft(), 'existing draft\n预览检查\n修改意见：tighten')
+  assert.equal(fixture.draft(), `existing draft\n${quoteText}tighten`)
 }
 {
   // A retained non-collapsed selection must survive; only the insertion point
   // after the selection is extended.
   const fixture = buildActions('keep this', false, { start: 0, end: 4 })
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
-  assert.equal(fixture.draft(), 'keep\n预览检查\n修改意见：tighten this')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: 'tighten' })), true)
+  assert.equal(fixture.draft(), `keep\n${quoteText}tighten this`)
   assert.ok(fixture.spans.length > 0)
   assert.ok(fixture.spans.every(span => span.start === span.end), 'insertText reused a non-collapsed selection')
   assert.ok(fixture.calls.every(call => call[0] !== 'submit'))
@@ -231,21 +236,187 @@ const payload = (overrides = {}) => ({
 {
   // The same guarantee holds on the plain-text fallback when insertQuote refuses.
   const fixture = buildActions('keep this', true, { start: 0, end: 4 })
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: 'tighten' })), true)
-  assert.equal(fixture.draft(), 'keep\n> 预览检查\n修改意见：tighten this')
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: 'tighten' })), true)
+  assert.equal(fixture.draft(), `keep\n${quoteText.split('\n').map(line => `> ${line}`).join('\n')}\ntighten this`)
   assert.ok(fixture.spans.every(span => span.start === span.end), 'fallback insertText reused a non-collapsed selection')
 }
 {
   const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ truncatedNotice: '（选区已截断到 8000 个字符）' })), true)
-  assert.equal(fixture.draft(), '预览检查\n修改意见：把这段改成一句对账的古诗\n（选区已截断到 8000 个字符）')
-}
-{
-  const fixture = buildActions('')
-  assert.equal(plugin.appendQuoteToComposer(fixture.actions, payload({ instruction: '   ' })), false)
+  assert.equal(plugin.appendQuoteToComposer(fixture.actions, insertionPayload({ comment: '   ' })), false)
   assert.equal(fixture.calls.length, 0)
 }
-assert.equal(plugin.appendQuoteToComposer(null, payload()), false)
+assert.equal(plugin.appendQuoteToComposer(null, insertionPayload()), false)
+
+// Structured selection reference, built without a browser. The paragraph list
+// mirrors the editor's getParagraphs() order (including a table paragraph).
+const paragraphs = [
+  { blockId: 'p0', text: '引言。' },
+  { blockId: 'p1', text: '第一处：这是需要定位的句子。后文。' },
+  { blockId: 'p2', text: '第二处：这是需要定位的句子。后文。' },
+  { blockId: 'p3', text: '包含表情 😀 和 English words。' },
+  { blockId: 'p4', text: '' },
+  { blockId: 'p5', text: '表格定位目标：这一格包含需要定位的文字。前文。' },
+]
+const projection = paragraphs.map(paragraph => paragraph.text).join('\n')
+const paragraphStarts = []
+{
+  let cursor = 0
+  for (const paragraph of paragraphs) {
+    paragraphStarts.push(cursor)
+    cursor += paragraph.text.length + 1
+  }
+}
+const makeRange = (anchorId, anchorOffset, headId, headOffset, scope = { kind: 'body' }) => ({
+  anchor: { blockId: anchorId, offset: anchorOffset },
+  head: { blockId: headId, offset: headOffset },
+  scope,
+})
+const makeReference = (range, selectedText, overrides = {}) => plugin.buildSelectionReference({
+  paragraphs,
+  range,
+  selectedText,
+  path: '/tmp/test.docx',
+  fileId: 'file-1',
+  fileVersion: 'version-1',
+  dirty: false,
+  timestamp: 1798296037990,
+  ...overrides,
+})
+const needle = '这是需要定位的句子。'
+const firstOffset = paragraphs[1].text.indexOf(needle)
+const firstGlobal = paragraphStarts[1] + firstOffset
+const firstRange = makeRange('p1', firstOffset, 'p1', firstOffset + needle.length)
+{
+  const result = makeReference(firstRange, needle)
+  assert.ok(result)
+  assert.equal(result.text, needle)
+  assert.equal(result.truncated, false)
+  assert.equal(result.payload.format, 'simple-office/selection@1')
+  assert.equal(result.payload.type, 'local')
+  assert.equal(result.payload.path, '/tmp/test.docx')
+  assert.equal(result.payload.source, 'doc')
+  assert.equal(result.payload.file_version, 'version-1')
+  assert.equal(result.payload.dirty, false)
+  assert.equal(result.payload.truncated, false)
+  assert.equal(result.payload.coordinate.unit, 'utf16')
+  assert.match(result.payload.coordinate.projection, /table-cell paragraphs/u)
+  assert.equal(result.payload.coordinate.range, '[begin,end)')
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result.payload.ranges)),
+    [{ begin: firstGlobal, end: firstGlobal + needle.length, length: needle.length }],
+  )
+  assert.equal(result.payload.rangeId, `file-1#doc!${firstGlobal}-${firstGlobal + needle.length}`)
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result.payload.paragraphs)),
+    [{
+      block_id: 'p1',
+      flattened_index: 1,
+      start: firstOffset,
+      end: firstOffset + needle.length,
+    }],
+  )
+  assert.equal(result.payload.context_before, '第一处：')
+  assert.equal(result.payload.context_after, '后文。')
+  assert.equal(result.payload.text, needle)
+  assert.equal(result.payload.full_length, undefined)
+  assert.equal(result.excerpt, needle)
+}
+{
+  const secondOffset = paragraphs[2].text.indexOf(needle)
+  const result = makeReference(
+    makeRange('p2', secondOffset, 'p2', secondOffset + needle.length),
+    needle,
+  )
+  assert.equal(result.payload.ranges[0].begin, paragraphStarts[2] + secondOffset)
+  assert.equal(result.payload.paragraphs[0].block_id, 'p2')
+  assert.equal(result.payload.context_before, '第二处：')
+  assert.equal(result.payload.context_after, '后文。')
+}
+{
+  const result = makeReference(
+    makeRange('p1', firstOffset + needle.length, 'p1', firstOffset),
+    needle,
+  )
+  assert.equal(result.payload.ranges[0].begin, firstGlobal)
+  assert.equal(result.payload.ranges[0].end, firstGlobal + needle.length)
+}
+{
+  const emoji = '表情 😀 和 English words'
+  const offset = paragraphs[3].text.indexOf(emoji)
+  const result = makeReference(
+    makeRange('p3', offset, 'p3', offset + emoji.length),
+    emoji,
+  )
+  assert.equal(emoji.length, 21, 'test expectation should stay in UTF-16 units')
+  assert.equal(result.payload.ranges[0].length, 21)
+  assert.equal(result.payload.text, emoji)
+}
+{
+  const multiNeedle = projection.slice(
+    paragraphStarts[1] + firstOffset,
+    paragraphStarts[3] + paragraphs[3].text.indexOf('English words') + 'English words'.length,
+  )
+  const result = makeReference(
+    makeRange(
+      'p1', firstOffset,
+      'p3', paragraphs[3].text.indexOf('English words') + 'English words'.length,
+    ),
+    multiNeedle,
+  )
+  assert.equal(result.payload.text, multiNeedle)
+  assert.equal(result.payload.ranges[0].length, multiNeedle.length)
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result.payload.paragraphs)).map(part => part.block_id),
+    ['p1', 'p2', 'p3'],
+  )
+  assert.equal(result.payload.context_before, '第一处：')
+  assert.equal(result.payload.context_after, '。')
+}
+{
+  const result = makeReference(firstRange, needle, { limit: 5 })
+  assert.equal(result.truncated, true)
+  assert.equal(result.text.length, 5)
+  assert.ok(needle.startsWith(result.text))
+  assert.equal(result.payload.truncated, true)
+  assert.equal(result.payload.full_length, needle.length)
+  assert.equal(result.payload.ranges[0].length, result.text.length)
+  assert.equal(result.payload.ranges[0].end, result.payload.ranges[0].begin + result.text.length)
+  assert.equal(result.payload.paragraphs[0].end, firstOffset + result.text.length)
+}
+{
+  const headerRange = makeRange('p1', firstOffset, 'p1', firstOffset + needle.length, {
+    kind: 'headerFooter',
+    rId: 'rId1',
+  })
+  const result = makeReference(headerRange, needle)
+  assert.equal(result.payload.ranges, undefined)
+  assert.equal(result.payload.rangeId, undefined)
+  assert.equal(result.payload.coordinate, undefined)
+  assert.equal(result.payload.paragraphs, undefined)
+  assert.equal(result.payload.text, needle)
+  assert.equal(result.payload.context_before, '第一处：')
+  assert.equal(result.payload.context_after, '后文。')
+}
+{
+  const result = makeReference(firstRange, '不同的文本')
+  assert.equal(result.payload.ranges, undefined)
+  assert.equal(result.payload.text, '不同的文本')
+  assert.equal(result.payload.context_before, '第一处：')
+}
+{
+  const result = makeReference(firstRange, needle)
+  assert.ok(result)
+  const quote = plugin.formatSelectionQuote(result.payload, '文档选区')
+  assert.ok(quote.startsWith('@/tmp/test.docx\n\n[文档选区]\n{'))
+  const parsed = JSON.parse(quote.slice(quote.indexOf('{')))
+  assert.equal(parsed.ranges[0].begin, firstGlobal)
+  assert.equal(parsed.text, needle)
+  assert.ok(plugin.formatSelectionQuote(result.payload, '').includes('[Document selection]'))
+  assert.equal(plugin.formatSelectionQuote(null, '文档选区'), '')
+}
+assert.equal(plugin.buildSelectionReference({ selectedText: '   ' }), null)
+assert.equal(plugin.truncateSelectionText('a😀b', 2), 'a')
+assert.equal(plugin.truncateSelectionText('a😀b', 3), 'a😀')
 assert.equal(plugin.formatFileMentionForPath('/sdcard/Dev/dsh-simple-office/simple-office-test.docx'), '@/sdcard/Dev/dsh-simple-office/simple-office-test.docx')
 assert.equal(plugin.formatFileMentionForPath('/sdcard/Dev/with space.docx'), '@"/sdcard/Dev/with space.docx"')
 assert.equal(plugin.formatFileMentionForPath('/bad/"quote".docx'), null)
