@@ -48,7 +48,7 @@
 ## 4. 阶段二：编辑与保存（已实现）
 
 - 编辑界面：`DocxEditor.Root` 使用 `mode="edit"`，组合自研的简约 `MinimalMenubar`（`src/client/menubar.jsx`）、`Viewport`/`Content` 和 `OpenFailure`；通过 `LocaleProvider` 跟随 DSH 的界面语言（中文/English），Root 同时接收 `colorMode` 和 `locale`。本插件没有接入 review 模块，固定编辑模式，不提供“编辑 / 建议 / 查看”切换。
-- 菜单栏顺序与样式参考简约截图：菜单 ▼ | 撤销 重做 清除格式 格式刷 | ⊕ 插入 ▼ | 正文 ▼ 字体 ▼ 字号 ▼ A⁺ A⁻ B I U ▼ 突出显示 字体颜色 链接 | ⋯ 更多；白底浅描边圆角单行，弱化的分隔线和小图标。命令通过 `useEditorCommand`、`useEditorValueCommand`、`useFontFamily`、`useParagraphStyle` 执行并读取启用/选中状态；「菜单」和「更多」下拉收纳其余命令。窄侧栏借助 CSS 容器查询逐步折叠次要控件。
+- 菜单栏按精简清单排列：菜单 ▼ | 撤销 重做 格式刷 清除格式 | 字体 ▼ 字号 ▼ 加粗 底纹颜色 字体颜色 | ⋯ 更多；白底浅描边圆角单行，弱化的分隔线和小图标。命令通过 `useEditorCommand`、`useEditorValueCommand`、`useFontFamily`、`useParagraphStyle` 执行并读取启用/选中状态；文字样式、段落样式、插入、对齐、列表、行距等其余命令放到「更多」下拉中。窄侧栏借助 CSS 容器查询逐步收起次要控件。底纹颜色复用 DOCX Editor 的 `text.highlight`（用合法的 ST_HighlightColor 名称）；该引擎没有可写的 `w:shd` 字符/段落底纹命令，因此不提供真正的段落底纹。
 - 缩放：右下角浮条为「适应宽度 / 缩小 / 百分比（点击恢复 100%）/ 放大」（`useZoom()`）。打开文档时读取默认适应宽度的比例并调用 `setZoom()` 固定，退出 fit 模式，因此拖动侧栏或窗口不会自动重排；点「适应宽度」时先 `fitToWidth()` 计算当前宽度的比例，再立即 `setZoom()` 固定。比例变化只由用户主动点击触发。
 - 状态条：编辑器上方是插件自己的状态条（Saved / Unsaved changes / Saving…），右侧为刷新与保存两个图标按钮。刷新调用 `reloadDocument()` 从磁盘重新读取并丢弃未保存修改；保存写入文件。在插件区域内按 `Ctrl+S` / `Cmd+S` 会在捕获阶段触发保存并阻止浏览器自带保存对话框。保存不会自动发生。
 - 脏状态：Root 的 `onChange` 中带 `source`（`load`、`refresh`、`recovery`）的事件是加载替换，不算本地编辑；其他变更把文档标记为未保存。`beforeunload` 在未保存时触发浏览器的离开确认。

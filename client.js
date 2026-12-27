@@ -568,21 +568,8 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
   font-weight: 700;
 }
 
-.dsh-simple-office-editor-host .dsh-so-glyph--italic {
-  font-family: Georgia, serif;
-  font-style: italic;
-  font-weight: 600;
-}
-
-.dsh-simple-office-editor-host .dsh-so-glyph--underline {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .dsh-simple-office-editor-host .dsh-so-glyph--color {
   font-weight: 700;
-  box-shadow: inset 0 -3px 0 #c00000;
-  padding-bottom: 1px;
 }
 
 .dsh-simple-office-editor-host .dsh-so-select > .dsh-so-trigger {
@@ -595,10 +582,6 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.dsh-simple-office-editor-host .dsh-so-select--style > .dsh-so-trigger {
-  min-width: 58px;
 }
 
 .dsh-simple-office-editor-host .dsh-so-select--font > .dsh-so-trigger {
@@ -640,7 +623,6 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
   display: none;
 }
 
-.dsh-simple-office-editor-host .dsh-so-underline-wrap > .dsh-so-trigger,
 .dsh-simple-office-editor-host .dsh-so-more > .dsh-so-trigger {
   padding: 0 6px;
 }
@@ -748,16 +730,9 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
 }
 
 /* Progressively fold low-priority controls into 菜单 / 更多 on narrow sidebars. */
-@container (max-width: 640px) {
-  .dsh-simple-office-editor-host .dsh-so-steppers {
-    display: none;
-  }
-}
-
 @container (max-width: 540px) {
   .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(3),
-  .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(4),
-  .dsh-simple-office-editor-host .dsh-so-link-btn {
+  .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(4) {
     display: none;
   }
   .dsh-simple-office-editor-host .dsh-so-more > .dsh-so-trigger > span:not(.dsh-so-caret) {
@@ -766,7 +741,7 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
 }
 
 @container (max-width: 440px) {
-  .dsh-simple-office-editor-host .dsh-so-select--style {
+  .dsh-simple-office-editor-host .dsh-so-menu-trigger > .dsh-so-trigger > span:first-of-type {
     display: none;
   }
 }
