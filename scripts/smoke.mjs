@@ -501,5 +501,75 @@ assert.equal(chunkLoaded.id, 'dsh-simple-office')
 assert.equal(chunkLoaded.chunk, 'client.docx.js')
 const chunkExports = chunkLoaded.factory(require)
 assert.equal(typeof chunkExports.DocxEditorBody, 'function')
+assert.equal(typeof chunkExports.readTrueTypeMetadata, 'function')
+assert.equal(typeof chunkExports.mergeFontSources, 'function')
 
-console.log('smoke: client.js registers the DOCX preview; the lazy chunk evaluates and exports DocxEditorBody')
+function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false, nameId = 16 }) {
+  const nameBytes = new Uint8Array(family.length * 2)
+  for (let index = 0; index < family.length; index += 1) {
+    const code = family.charCodeAt(index)
+    nameBytes[index * 2] = code >> 8
+    nameBytes[index * 2 + 1] = code & 0xff
+  }
+  const nameTable = new Uint8Array(6 + 12 + nameBytes.length)
+  const nameView = new DataView(nameTable.buffer)
+  nameView.setUint16(0, 0, false)
+  nameView.setUint16(2, 1, false)
+  nameView.setUint16(4, 18, false)
+  nameView.setUint16(6, 3, false)
+  nameView.setUint16(8, 1, false)
+  nameView.setUint16(10, 0x0409, false)
+  nameView.setUint16(12, nameId, false)
+  nameView.setUint16(14, nameBytes.length, false)
+  nameView.setUint16(16, 0, false)
+  nameTable.set(nameBytes, 18)
+  const os2 = new Uint8Array(64)
+  const os2View = new DataView(os2.buffer)
+  os2View.setUint16(4, weight, false)
+  os2View.setUint16(62, italic ? 1 : 0, false)
+  const head = new Uint8Array(54)
+  new DataView(head.buffer).setUint16(44, italic ? 2 : 0, false)
+  const tableData = [
+    ['OS/2', os2],
+    ['head', head],
+    ['name', nameTable],
+  ]
+  const directorySize = 12 + tableData.length * 16
+  let cursor = directorySize
+  const records = []
+  for (const [tag, data] of tableData) {
+    cursor = (cursor + 3) & ~3
+    records.push({ tag, data, offset: cursor })
+    cursor += data.length
+  }
+  const bytes = new Uint8Array(cursor)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, 0x00010000, false)
+  view.setUint16(4, records.length, false)
+  records.forEach(({ tag, data, offset }, index) => {
+    const record = 12 + index * 16
+    for (let unit = 0; unit < 4; unit += 1) view.setUint8(record + unit, tag.charCodeAt(unit))
+    view.setUint32(record + 8, offset, false)
+    view.setUint32(record + 12, data.length, false)
+    bytes.set(data, offset)
+  })
+  return bytes
+}
+
+assert.deepEqual(
+  JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({ weight: 700, italic: true })))),
+  { family: 'Smoke Sans', weight: 700, style: 'italic' },
+)
+assert.deepEqual(
+  JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({ family: 'Legacy Sans', nameId: 1 })))),
+  { family: 'Legacy Sans', weight: 400, style: 'normal' },
+)
+{
+  const first = { id: 'a', request: { family: 'Smoke Sans', weight: 400, style: 'normal' } }
+  const bold = { id: 'b', request: { family: 'Smoke Sans', weight: 700, style: 'normal' } }
+  const replacement = { id: 'c', request: { family: 'Smoke Sans', weight: 400, style: 'normal' } }
+  const merged = chunkExports.mergeFontSources([first, bold], [replacement])
+  assert.deepEqual(JSON.parse(JSON.stringify(merged)).map(source => source.id), ['c', 'b'])
+}
+
+console.log('smoke: client.js registers the DOCX preview; the lazy chunk evaluates and exports the editor and font helpers')

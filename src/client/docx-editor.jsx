@@ -10,10 +10,56 @@ import { DocxEditor, LocaleProvider, useDocxEditor, useEditorEvent } from '@docx
 import { en } from '@docx-editor.dev/i18n/en'
 import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
+import { createFontSource } from '@docx-editor.dev/core/editor'
 import { MinimalMenubar, ZoomControl, useStableInitialZoom } from './menubar.jsx'
+import { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
 
-/** One stable empty font list: browser measurement, no packaged font files yet. */
+/** One stable empty font list until the reader registers a local font. */
 const EMPTY_FONTS = []
+
+const FONT_REGISTRATION_TEXT = {
+  zh: {
+    title: '无法注册字体',
+    onlyTtf: '仅支持 .ttf 文件',
+    unsupported: '不是有效的 TrueType/OpenType 字体',
+    truncated: '字体文件不完整',
+    collection: '不支持字体集合（.ttc）文件',
+    missingName: '字体文件缺少名称表',
+    missingFamily: '无法读取字体族名',
+    overLimit: '字体文件过大',
+    malformed: '字体文件格式无效',
+    failed: '无法导入字体',
+  },
+  en: {
+    title: 'Could not register fonts',
+    onlyTtf: 'Only .ttf files are supported',
+    unsupported: 'Not a valid TrueType/OpenType font',
+    truncated: 'The font file is incomplete',
+    collection: 'Font collections (.ttc) are not supported',
+    missingName: 'The font has no name table',
+    missingFamily: 'The font family name could not be read',
+    overLimit: 'The font file is too large',
+    malformed: 'The font file is malformed',
+    failed: 'The font could not be imported',
+  },
+}
+
+function fontFailureReason(code, text) {
+  switch (code) {
+    case 'unsupported': return text.unsupported
+    case 'truncated': return text.truncated
+    case 'collection': return text.collection
+    case 'missing-name': return text.missingName
+    case 'missing-family': return text.missingFamily
+    case 'overLimit':
+    case 'overLimitBytes': return text.overLimit
+    case 'malformed':
+    case 'invalidRequest':
+    case 'hashInvalid':
+    case 'hashMismatch': return text.malformed
+    default: return text.failed
+  }
+}
 
 /** The scroll container takes the remaining height under the Root context. */
 const VIEWPORT_STYLE = { flex: '1 1 0%', minHeight: 0, minWidth: 0 }
@@ -55,6 +101,59 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
+  const [registeredFonts, setRegisteredFonts] = React.useState([])
+  const registeredFamilies = React.useMemo(() => {
+    const seen = new Set()
+    const families = []
+    for (const source of registeredFonts) {
+      const family = source.request.family
+      const key = family.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      families.push(family)
+    }
+    return families
+  }, [registeredFonts])
+  const fonts = React.useMemo(() => {
+    if (registeredFonts.length === 0) return EMPTY_FONTS
+    return { sources: registeredFonts, supportedFamilies: registeredFamilies }
+  }, [registeredFonts, registeredFamilies])
+
+  const registerFontFiles = React.useCallback(async (files) => {
+    const selected = Array.from(files ?? [])
+    if (selected.length === 0) return
+    const text = chinese ? FONT_REGISTRATION_TEXT.zh : FONT_REGISTRATION_TEXT.en
+    const accepted = []
+    const failures = []
+    for (const file of selected) {
+      const name = typeof file?.name === 'string' && file.name !== '' ? file.name : 'font.ttf'
+      if (!/\.ttf$/iu.test(name)) {
+        failures.push(`${name}: ${text.onlyTtf}`)
+        continue
+      }
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const metadata = readTrueTypeMetadata(bytes)
+        const result = createFontSource(bytes, metadata)
+        if ('source' in result) {
+          accepted.push(result.source)
+        } else {
+          failures.push(`${name}: ${fontFailureReason(result.failure?.reason, text)}`)
+        }
+      } catch (error) {
+        failures.push(`${name}: ${fontFailureReason(error && error.code, text)}`)
+      }
+    }
+    if (accepted.length > 0) {
+      setRegisteredFonts(current => mergeFontSources(current, accepted))
+    }
+    if (failures.length > 0) {
+      console.error('[dsh-simple-office] font registration failed', failures)
+      if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+        window.alert(`${text.title}\n\n${failures.join('\n')}`)
+      }
+    }
+  }, [chinese])
 
   return (
     <>
@@ -63,14 +162,20 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
         <LocaleProvider i18n={catalog}>
           <DocxEditor.Root
             document={bytes}
-            fonts={EMPTY_FONTS}
+            fonts={fonts}
             mode="edit"
             colorMode={colorMode}
             locale={editorLocale}
             onReady={onReady}
             onChange={onChange}
           >
-            <MinimalMenubar locale={locale} onSave={onSave} canSave={canSave} />
+            <MinimalMenubar
+              locale={locale}
+              onSave={onSave}
+              canSave={canSave}
+              onRegisterFonts={registerFontFiles}
+              registeredFamilies={registeredFamilies}
+            />
             <SelectionWatcher onSelectionChange={onSelectionChange} />
             <ZoomInitializer />
             <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
@@ -86,3 +191,5 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     </>
   )
 }
+
+export { mergeFontSources, readTrueTypeMetadata } from './font-file.js'

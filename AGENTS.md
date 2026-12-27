@@ -32,6 +32,7 @@
 - 用户意见同时写入引用 payload 的 `comment` 和引用摘要的 `body`，与引用块是一个原子单元；点引用块上的删除按钮时要连意见一起删除。
 - 对话框的 Enter / Shift+Enter 行为由 `isConfirmEnter()` 统一判定，需排除输入法组合状态；对话框按钮与图标沿用 Fluent UI System Icons（MIT），不要引入 Word 专有图标素材。
 - 修改 `buildSelectionReference`、`formatSelectionQuote`、`composeSelectionQuote`、`isConfirmEnter` 或 `appendQuoteToComposer` 时，同步更新 `scripts/smoke.mjs` 和外部模拟测试。
+- 字体注册通过 `src/client/font-file.js` 读取 `.ttf` 元数据、再由 `createFontSource` 写入 `DocxEditor.Root` 的字体配置；不要用 CSS 伪造字体列表，也不要把用户注册的字体持久化或嵌入 DOCX。字体只在当前编辑器内存中有效。
 - 选区引用格式在 payload 中带 `format` 版本；不兼容地改动字段或偏移约定时，要提升该格式版本并同步更新文档与测试。
 
 ## 文档入口

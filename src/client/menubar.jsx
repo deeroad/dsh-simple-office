@@ -20,7 +20,7 @@ import {
 const LABELS = {
   zh: {
     menu: '菜单', insert: '插入', more: '更多',
-    save: '保存', print: '打印', pageSetup: '页面设置', selectAll: '全选',
+    save: '保存', print: '打印', pageSetup: '页面设置', registerFonts: '注册字体', selectAll: '全选',
     undo: '撤销', redo: '重做', clear: '清除格式', painter: '格式刷',
     image: '图片', table: '表格', pageBreak: '分页符', sectionBreak: '分节符',
     pageNumbers: '页码', header: '页眉', footer: '页脚', bookmark: '书签',
@@ -37,7 +37,7 @@ const LABELS = {
   },
   en: {
     menu: 'Menu', insert: 'Insert', more: 'More',
-    save: 'Save', print: 'Print', pageSetup: 'Page setup', selectAll: 'Select all',
+    save: 'Save', print: 'Print', pageSetup: 'Page setup', registerFonts: 'Register fonts', selectAll: 'Select all',
     undo: 'Undo', redo: 'Redo', clear: 'Clear formatting', painter: 'Format painter',
     image: 'Image', table: 'Table', pageBreak: 'Page break', sectionBreak: 'Section break',
     pageNumbers: 'Page numbers', header: 'Header', footer: 'Footer', bookmark: 'Bookmark',
@@ -366,11 +366,27 @@ function ParagraphStyleMenu({ labels }) {
   )
 }
 
-function FontSelect({ labels }) {
+function FontSelect({ labels, registeredFamilies = [] }) {
   const font = useFontFamily()
   const common = ['微软雅黑', '宋体', '黑体', '楷体', '仿宋', 'Arial', 'Calibri', 'Times New Roman']
-  const candidates = [...common.filter(name => font.options.includes(name)), ...font.options.filter(name => !common.includes(name))]
-  const list = candidates.slice(0, 30)
+  const available = Array.isArray(font.options) ? font.options : []
+  const seen = new Set()
+  const candidates = []
+  const add = (name) => {
+    if (typeof name !== 'string') return
+    const key = name.toLowerCase()
+    if (key === '' || seen.has(key)) return
+    seen.add(key)
+    candidates.push(name)
+  }
+  for (const name of registeredFamilies) add(name)
+  for (const name of common) {
+    const match = available.find(option => option.toLowerCase() === name.toLowerCase())
+    if (match !== undefined) add(match)
+  }
+  for (const name of available) add(name)
+  const list = candidates.slice(0, Math.max(40, registeredFamilies.length))
+  const current = typeof font.value === 'string' ? font.value.toLowerCase() : ''
   return (
     <Dropdown label={font.value || labels.fontFamily} className="dsh-so-select dsh-so-select--font">
       <MenuGroup label={labels.fontFamily}>
@@ -378,7 +394,7 @@ function FontSelect({ labels }) {
           <MenuRow
             key={name}
             label={name}
-            active={name === font.value}
+            active={name.toLowerCase() === current}
             disabled={!font.isEnabled}
             onSelect={() => font.setValue(name)}
           />
@@ -413,10 +429,20 @@ function SizeSelect({ labels }) {
  *   locale: string | undefined,
  *   onSave: () => void,
  *   canSave: boolean,
+ *   onRegisterFonts: (files: File[]) => void,
+ *   registeredFamilies: readonly string[],
  * }} props - DSH UI locale and the plugin's own save action.
  */
-export function MinimalMenubar({ locale, onSave, canSave }) {
+export function MinimalMenubar({ locale, onSave, canSave, onRegisterFonts, registeredFamilies = [] }) {
   const labels = String(locale || 'zh').toLowerCase().startsWith('zh') ? LABELS.zh : LABELS.en
+  const fontInputRef = React.useRef(null)
+  const openFontPicker = () => { fontInputRef.current?.click() }
+  const handleFontInput = (event) => {
+    const input = event.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    if (files.length > 0) onRegisterFonts?.(files)
+  }
   return (
     <div className="dsh-so-menubar" role="toolbar" aria-label={labels.menu}>
       <Dropdown label={labels.menu} icon={ICONS.menu} className="dsh-so-menu-trigger">
@@ -424,6 +450,11 @@ export function MinimalMenubar({ locale, onSave, canSave }) {
           <MenuRow label={labels.save} disabled={!canSave} onSelect={onSave} shortcut="Ctrl+S" />
           <MenuRow label={labels.print} slot="file.print" />
           <MenuRow label={labels.pageSetup} slot="file.pageSetup" />
+          <MenuRow
+            label={labels.registerFonts}
+            onSelect={openFontPicker}
+            disabled={typeof onRegisterFonts !== 'function'}
+          />
           <MenuSeparator />
           <MenuRow label={labels.undo} slot="history.undo" />
           <MenuRow label={labels.redo} slot="history.redo" />
@@ -445,7 +476,7 @@ export function MinimalMenubar({ locale, onSave, canSave }) {
 
       <span className="dsh-so-divider" aria-hidden="true" />
 
-      <FontSelect labels={labels} />
+      <FontSelect labels={labels} registeredFamilies={registeredFamilies} />
       <SizeSelect labels={labels} />
 
       <CommandButton slot="text.bold" label={labels.bold} icon={ICONS.bold} />
@@ -514,6 +545,15 @@ export function MinimalMenubar({ locale, onSave, canSave }) {
         <MenuRow label={labels.refreshToc} slot="insert.refreshToc" />
         <MenuRow label={labels.goTo} slot="insert.goToBookmark" />
       </Dropdown>
+      <input
+        ref={fontInputRef}
+        className="dsh-so-file-input"
+        type="file"
+        accept=".ttf,font/ttf"
+        multiple
+        hidden
+        onChange={handleFontInput}
+      />
     </div>
   )
 }

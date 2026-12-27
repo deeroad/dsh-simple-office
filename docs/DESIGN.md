@@ -1,13 +1,13 @@
 # dsh-simple-office 设计
 
-> 状态：三个阶段均已实现：右侧栏打开、编辑与保存、选区 AI 引用。后续工作主要是字体支持和其他 Office 格式。
+> 状态：三个阶段均已实现：右侧栏打开、编辑与保存、选区 AI 引用，并支持在菜单中注册本机 `.ttf` 字体。后续工作主要是打包字体和其他 Office 格式。
 > 本文代替最初基于 Univer 的方案；当前选型为 [EigenPal DOCX Editor](https://github.com/eigenpal/docx-editor)。
 
 ## 1. 目标与范围
 
 **目标**：在 DSH 右侧栏中打开 AI 生成或工作区里的 Word（`.docx`）文档，支持直接查看、编辑，并从选区向输入框追加“引用 + 修改意见”，可多次累积后一次发送。
 
-**已实现**：`.docx` 的右侧栏打开、编辑、保存，以及选区 → AI 意见 → 输入框回填。**后续**：字体支持与其他 Office 格式。
+**已实现**：`.docx` 的右侧栏打开、编辑、保存、本地字体注册，以及选区 → AI 意见 → 输入框回填。**后续**：打包字体与其他 Office 格式。
 
 **暂不做**：`.xlsx`、`.pptx`、PDF、多人协作、批注/修订（DOCX Editor 的 Pro 模块）、导出 PDF。
 
@@ -37,7 +37,7 @@
 4. 用 `DocxEditor.Root` 组合渲染：阶段一是无工具栏的 `view`；阶段二起改为 `edit`，加上 `Toolbar`、`LocaleProvider` 和插件自己的保存状态条。`Root` 接收 `colorMode`，使内嵌的 `Viewport` 自己带上 `docx-editor` / `dark` 作用域。重试、状态与布局由本插件负责。不直接用 `<DocxEditor chrome={false}>`，因为该简写不会把 `colorMode` 传给 `Root`，深色模式会失效。
 5. 颜色模式取 DSH 当前主题的 `active.colorScheme`，通过 `useSyncExternalStore` 跟随主题切换。
 6. 懒加载 `client.docx.js`；加载失败显示错误和重试；渲染异常有 Error Boundary 和回退界面。
-7. 当前版本不加载字体：`fonts={[]}`，没有嵌入字体的文档会跳过字型处理，由浏览器测量文本。HarfBuzz 模块带顶层 await，不能放进同步的 DSH 工厂，阶段一用 stub 避开；带嵌入字体的文档会走到 stub，shaping 初始化失败后回退到浏览器测量。这是体验上的已知限制，不是长期方案。
+7. 默认不加载字体文件：初始 `fonts=[]`，没有注册字体或嵌入字体的文档会跳过字型处理，由浏览器测量文本。HarfBuzz 模块带顶层 await，不能放进同步的 DSH 工厂，阶段一用 stub 避开；需要字型处理的文档会走到 stub，shaping 初始化失败后回退到浏览器测量。这是体验上的已知限制，不是长期方案。
 
 布局约束：
 
@@ -70,8 +70,21 @@
   - 切换文档查看器或关闭右侧栏标签会卸载编辑器，未保存修改会丢失且不会弹出确认；目前只有页面关闭/刷新（`beforeunload`）和文件外部变化有保护。关闭标签前的确认留待后续处理。
   - 不做自动保存、版本历史或备份；保存保真度受 DOCX Editor 和字体重排限制。
   - 编辑器工具栏在窄侧栏中的折叠/溢出表现还需要在真实页面确认。
-  - 编辑器仍使用 `fonts={[]}`，所以带嵌入字体的文档在保存时可能受字体回退影响（内容保留，布局可能与 Word 不同）。
+  - 编辑器初始使用 `fonts=[]`，默认只有用户手动注册的 `.ttf` 才进入字体配置；带嵌入字体或注册字体的文档在保存时可能受字体回退影响（内容保留，布局可能与 Word 不同）。
 - 验证重点：编辑保存后重新打开、含图片/表格/分页/中文的文档、只读策略拒绝、外部修改后的 stale、保存期间继续编辑、切换查看器前保存。
+
+### 4.1 本机字体注册（补充，已实现）
+
+- 菜单位置：第一个 **菜单** 下拉中新增 **注册字体**。点击后由隐藏的 `<input type="file" accept=".ttf,font/ttf" multiple>` 打开系统文件选择框；用户可以一次选择多个 `.ttf` 文件，选中后直接处理，不增加确认弹窗。
+- 读取流程：
+  1. `src/client/font-file.js` 的 `readTrueTypeMetadata()` 读取 SFNT 目录的 `name`、`OS/2`、`head` 表，提取字体族名（优先 `nameID 16`，回退 `nameID 1`，优先 Windows/英文名称）、字重和斜体标记；拒绝 `.ttc`、非字体和截断文件。
+  2. 用 `@docx-editor.dev/core/editor` 的 `createFontSource(bytes, metadata)` 创建带字节和哈希的 `FontSource`；损坏或超过引擎上限的文件返回失败。
+  3. `mergeFontSources()` 按 `family + weight + style` 合并，后选的文件替换同 face 的旧来源；不同字重/样式可同时存在。
+  4. `DocxEditorBody` 用 `useState` 保存字体源，把 `{ sources, supportedFamilies }` 作为 `FontConfigurationFragment` 传给 `DocxEditor.Root` 的 `fonts` prop。`fonts` 引用变化时 Root 在原位替换字体配置（`setFonts`），引用该字体的文字和字体下拉列表随之更新。
+  5. `FontSelect` 把全部 `registeredFamilies` 放在候选列表最前并去重；不足 40 项时再用常用字体和引擎字体补足。
+- 读取失败的文件会汇总到浏览器 `alert`，已成功的字体仍会注册；不写入 `localStorage`，也不写入 DOCX 或系统。刷新页面、重新打开文档或切换查看器后需要重新注册。
+- 该功能只把字体文件交给 DOCX Editor 的字体系统，不负责字体授权；用户需确保所选 `.ttf` 允许在本机使用。项目仍不随包分发字体。
+- HarfBuzz stub 仍然存在：字体可以注册、进入字体选择并交给编辑器字体配置，但 shaping 不可用时行和分页仍按浏览器回退度量；这一点与原本的字体限制相同，后续需要补齐异步 HarfBuzz 资源加载才能彻底解决。
 
 ## 5. 阶段三：选区 → AI 对话框 → 回填输入框（已实现）
 
@@ -125,7 +138,7 @@
 ## 6. 验证方式
 
 - 静态：`npm run check` 校验包清单、本地化 JSON、图标、产物语法、模块注册格式、懒加载 chunk 引用。
-- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册，并评估懒加载 chunk 的模块导出；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。
+- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册，并评估懒加载 chunk 的模块导出；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。字体部分用合成的 SFNT 文件验证 `name`/`OS/2`/`head` 元数据读取（字重、斜体、nameID 16 与 1），并验证 `mergeFontSources` 的 face 去重/覆盖。
 - 定位数据往返（临时脚本，不提交）：用一份含普通段落、重复句、表格单元格、emoji、空段和跨段内容的临时 DOCX 取出段落文本，调用构建后的 `buildSelectionReference` 生成 payload，再只根据带引用块的消息复现投影并定位；另让独立子代理独立解析同一消息。普通、重复、表格、emoji、跨段均可用偏移直接命中；插入段落后旧偏移失效，但用 `text` + 前后文仍能改到新的 `189–231`；截断在代理对边界不会切半。结果确认命中偏移依赖接收方复现同一投影，复现不了时回退到文本和上下文。
 - 冒烟（Host）：`node scripts/smoke-host.mjs` 用假 Session、文件系统和策略调用保存路由，覆盖成功写入、`stale`、只读拒绝、非 `.docx`、目录目标、缺失 Session 和无效 DOCX 字节。
 - 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览和阶段二的编辑/保存已在真实页面验证；阶段三的选区、AI 对话框、输入框回填和冲突提示仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。
