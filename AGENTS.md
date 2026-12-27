@@ -1,0 +1,41 @@
+# dsh-simple-office 项目约定
+
+## 基本信息
+
+- 这是一个 DSH Client 插件：在右侧栏打开、编辑和保存 `.docx`，并把文档选区与修改意见一起加入输入框。包名 `dsh-simple-office`，作者字段 `deeroad`。
+- 界面跟随 DSH 的主题（明暗模式）和界面语言；中英文文案在 `src/client/strings.js` 中成对维护。
+
+## 版本与提交
+
+- 不要自动修改 `package.json` 的 `version`；只有用户明确要求升级版本时才改。
+- 完成一个阶段性改动后检查 diff 并执行 `git commit`，只提交本阶段相关文件。
+- `client.js` 和 `client.docx.js` 是必须提交的构建产物。不要手工修改它们；改完源文件后运行构建。
+- 不要提交本地测试用 DOCX（`.gitignore` 已忽略 `/test*.docx`、`/*-test.docx`、`*.test.docx`）。
+
+## 开发网络与构建环境
+
+- 在这台机器上 `/sdcard` 挂载为 noexec，esbuild 的可执行文件需要放在 `$HOME/.cache/dsh-simple-office-build/esbuild`，并在运行构建或生成许可清单时设置：
+  `ESBUILD_BINARY_PATH=$HOME/.cache/dsh-simple-office-build/esbuild`
+- 在这个环境安装依赖使用 `npm install --no-bin-links --ignore-scripts --no-audit --no-fund`，不要安装或探测 bwrap/Landlock 沙箱。
+- 不要直接 `require` DSH 内部包进客户端产物；浏览器代码只通过 DSH 提供的槽位、服务和 Host 模块表交互。
+
+## 验证流程
+
+- 改动源码后至少运行：`npm run build`、`npm run check`、`npm run smoke`。不要只检查源码而跳过构建产物检查。
+- 涉及 DOCX Editor 或其他打包依赖、第三方图标许可时，运行 `npm run notices`，同步更新 `THIRD_PARTY_NOTICES.md`。
+- 涉及界面、交互、数据结构或已知限制时，同步更新 `README.md` 和 `docs/DESIGN.md`；中英文界面文案保持同步。
+- 改完插件后重新把它应用到当前 DSH profile，并明确告诉用户需要刷新 DSH 页面才能看到 UI 变化。没有浏览器控制时，不要声称已做视觉验证；单元测试和模拟只代表逻辑验证。
+
+## 关键实现约束
+
+- 选区 AI 引用的数据协议见 `docs/DESIGN.md` 第 5 节。正文偏移是 UTF-16 码元；投影按编辑器段落顺序用单个 LF 拼接，包含表格单元格内段落。复现不了投影或选区不在正文时，省略全局范围，保留文本、上下文和文件信息作为回退，不能伪造偏移。
+- 用户意见同时写入引用 payload 的 `comment` 和引用摘要的 `body`，与引用块是一个原子单元；点引用块上的删除按钮时要连意见一起删除。
+- 对话框的 Enter / Shift+Enter 行为由 `isConfirmEnter()` 统一判定，需排除输入法组合状态；对话框按钮与图标沿用 Fluent UI System Icons（MIT），不要引入 Word 专有图标素材。
+- 修改 `buildSelectionReference`、`formatSelectionQuote`、`composeSelectionQuote`、`isConfirmEnter` 或 `appendQuoteToComposer` 时，同步更新 `scripts/smoke.mjs` 和外部模拟测试。
+- 选区引用格式在 payload 中带 `format` 版本；不兼容地改动字段或偏移约定时，要提升该格式版本并同步更新文档与测试。
+
+## 文档入口
+
+- 功能、安装与已知限制：`README.md`
+- 架构、数据协议与验证方式：`docs/DESIGN.md`
+- 自动化检查：`scripts/check.mjs`、`scripts/smoke.mjs`、`scripts/smoke-host.mjs`
