@@ -203,6 +203,7 @@ assert.deepEqual(
 )
 
 {
+  const longNote = `修改的内容用绿色文字，并且补充：${'这是一段很长的备注，'.repeat(20)}结尾。`
   const composed = plugin.composeSelectionQuote({
     payload: {
       format: 'simple-office/selection@1',
@@ -220,7 +221,7 @@ assert.deepEqual(
     excerpt: '这是需要定位的句子。',
     truncated: false,
   }, {
-    comment: '修改的内容用绿色文字',
+    comment: longNote,
     label: '文档选区',
     title: 'simple-office-test.docx',
     truncatedLabel: '（选区已截断）',
@@ -235,7 +236,7 @@ assert.deepEqual(
   assert.equal(node.data.label, '文档选区')
   assert.equal(node.data.title, 'simple-office-test.docx')
   assert.equal(node.data.detail, '这是需要定位的句子。')
-  assert.equal(node.data.body, '修改的内容用绿色文字')
+  assert.equal(node.data.body, longNote)
   assert.equal(node.data.truncated, false)
   assert.equal(userTextRules[0].match('> 普通引用', 0, { read: () => undefined }), undefined)
   assert.equal(plugin.parseSelectionQuoteText('> 普通引用'), null)
@@ -244,8 +245,9 @@ assert.deepEqual(
     t: key => ({ 'ai.selectionLabel': 'Document selection', 'ai.selectionTruncated': '(selection truncated)' }[key] ?? key),
   }))
   assert.match(markup, /文档选区/u)
-  assert.match(markup, /修改的内容用绿色文字/u)
+  assert.ok(markup.includes(longNote), 'sent quote did not render the complete note')
   assert.ok(markup.includes('dsh-simple-office-sent-quote'))
+  assert.ok(!markup.includes('text-overflow:ellipsis'), 'sent quote still ellipsizes the note')
   assert.ok(!markup.includes('/sdcard/Dev/simple-office-test.docx'), 'sent quote leaked the full path inline')
 }
 

@@ -33,7 +33,7 @@ const SENT_QUOTE_STYLE = {
   display: 'inline-flex',
   alignItems: 'baseline',
   gap: 4,
-  maxWidth: 'min(80%, 300px)',
+  maxWidth: '100%',
   color: 'var(--dsw-alias-state-business-primary)',
   fontSize: 'var(--dsh-content-font-size, 14px)',
   lineHeight: 'calc(20px + var(--dsh-content-font-delta, 0px))',
@@ -41,7 +41,7 @@ const SENT_QUOTE_STYLE = {
 }
 const SENT_QUOTE_MARK_STYLE = {
   flex: 'none',
-  alignSelf: 'center',
+  alignSelf: 'flex-start',
   fontFamily: 'Georgia, "Times New Roman", serif',
   fontSize: 20,
   fontWeight: 700,
@@ -49,11 +49,13 @@ const SENT_QUOTE_MARK_STYLE = {
 }
 const SENT_QUOTE_SOURCE_STYLE = {
   minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'normal',
 }
-const SENT_QUOTE_BODY_STYLE = { color: 'var(--dsw-alias-label-secondary)' }
+const SENT_QUOTE_BODY_STYLE = {
+  color: 'var(--dsw-alias-label-secondary)',
+  overflowWrap: 'anywhere',
+  whiteSpace: 'pre-wrap',
+}
 const SENT_QUOTE_HIDDEN_STYLE = {
   position: 'absolute',
   width: 1,
