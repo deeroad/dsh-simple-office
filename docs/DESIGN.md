@@ -18,6 +18,7 @@
 - 采用 DSH 已有扩展点，而不是注册新的右侧栏页面：
   - `ctx.documentPreviews.register({ id, extensions: ['docx'], priority: 'extension', loading: 'renderer', ... })`：接管 `.docx` 的默认预览；DSH 自带的 Office/PDF 预览仍作为备选。
   - `sidebar.right.tab.document` 槽：承载我们的预览组件。文件卡片点击、文件链接、文件树打开的路径都不需要改。
+  - `uiConversation.userText.register` 与 `conversation.user.text.node` 槽：只接管本插件已发送的选区引用，从引用原文重建摘要，让聊天记录的展示与输入框一致。
 - 读取：`ctx.remote.workspaceFiles.readBytes(sessionId, { path, hostId? }, {}, signal)`。DSH 0.4 起文件坐标由资源地址中的绝对路径和可选 `?host=` 查询参数组成；插件的 `remote:workspaceFiles` 服务键沿用 Cordis 的 `:` 关联键语法。
 - 写入：新增 Host 侧的 owner-authenticated Connection 路由 `POST /api/simple-office/save`，使用 `ctx.sandboxPolicy` 与 `ctx.fs.writeBytes` 在 Session 文件策略内原子写回原文件；不使用没有写方法的 `workspaceFiles`。该路由只处理本地文件系统。
 - 组件组合：`DocxEditor.Root` 接收 `mode`、`colorMode`、`locale`、`onReady`、`onChange`，内部组合 `Toolbar`、`Viewport`、`Content`、`OpenFailure` 和 `LocaleProvider`，由插件自己的状态条承载保存操作。
@@ -122,6 +123,7 @@
   3. 若 `insertQuote` 被拒绝，降级为纯文本 Markdown 引用块（每行加 `> `）；
   4. 不 `setDraft()`、不提交、不删除已有草稿；`submit()` 不再由插件调用。
 - `summary` 的悬停卡片由 DSH 原生 `QuotePreview` 渲染，显示文件名、选区摘要和意见，没有额外的文件图标。插入后要修改意见，需要删除整个引用块后重新添加。
+- 发送后的聊天记录：DSH 在发送时只保留引用块的原始 Markdown 文本，输入框使用的 `QuoteSummary` 不会随消息保存，因此默认记录只显示被截断的原始文本。插件注册 `uiConversation.userText` 规则 `simpleOfficeSelection`（order `-100`，早于 DSH 的普通 blockquote 规则）和 `conversation.user.text.node` 渲染器：从 `[文档选区]` 标记及其后的 JSON payload 恢复 `label`、文件名、选区摘要和备注。聊天记录中的每条选区引用内联显示 **文档选区** 和备注，悬停卡片显示文件名、选区摘要和完整备注，与输入框摘要格式一致；没有插件 JSON 的普通引用仍由 DSH 原生渲染。解析只接受当前 `simple-office/selection@1` 格式，解析失败时回退到 DSH 原生引用显示。该规则只影响展示，不改变发送给 AI 的引用原文；因为摘要从原文重建，升级前已发送的选区引用刷新页面后也会按新格式显示。
 - 插入位置遵循 DSH 的 `insertQuote` 语义：输入框当前光标/选区末尾，而不是插件可指定的草稿最末尾；确认后光标停在本组末尾，因此连续确认会按顺序累积。
 - 每次确认成功后清除该 owner 的选区发布，用户可重新选择下一段继续追加；取消时保留选区。
 - 输入框尚未就绪或写入失败时在对话框内显示错误，不静默失败。
@@ -139,7 +141,7 @@
 ## 6. 验证方式
 
 - 静态：`npm run check` 校验包清单、本地化 JSON、图标、三个产物的语法、模块注册格式、`client.docx.js` 对 HarfBuzz chunk 的引用，以及 HarfBuzz chunk 不含 `import.meta` 或 ESM `export` 语句。
-- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册、`remote:workspaceFiles` 注入键、文件地址的绝对路径与 `?host=` 解析，以及 WorkspaceLocation 组装；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。字体部分用合成的 SFNT 文件验证 `name`/`OS/2`/`head` 元数据读取（字重、斜体、nameID 16 与 1），并验证 `mergeFontSources` 的 face 去重/覆盖；HarfBuzz chunk 会在 vm 中完成真实的异步初始化并返回可用的 `versionString()`，以确认 WASM、`export` 转换和 async factory 能执行。
+- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽和发送后引用槽注册、`uiConversation` user-text 规则注册、`remote:workspaceFiles` 注入键、文件地址的绝对路径与 `?host=` 解析，以及 WorkspaceLocation 组装；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`parseSelectionQuoteText` 从原始引用文本重建摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。发送后引用渲染器还会用 React 服务端渲染检查内联摘要与备注可见、完整路径不出现在内联文本中。字体部分用合成的 SFNT 文件验证 `name`/`OS/2`/`head` 元数据读取（字重、斜体、nameID 16 与 1），并验证 `mergeFontSources` 的 face 去重/覆盖；HarfBuzz chunk 会在 vm 中完成真实的异步初始化并返回可用的 `versionString()`，以确认 WASM、`export` 转换和 async factory 能执行。
 - 定位数据往返（临时脚本，不提交）：用一份含普通段落、重复句、表格单元格、emoji、空段和跨段内容的临时 DOCX 取出段落文本，调用构建后的 `buildSelectionReference` 生成 payload，再只根据带引用块的消息复现投影并定位；另让独立子代理独立解析同一消息。普通、重复、表格、emoji、跨段均可用偏移直接命中；插入段落后旧偏移失效，但用 `text` + 前后文仍能改到新的 `189–231`；截断在代理对边界不会切半。结果确认命中偏移依赖接收方复现同一投影，复现不了时回退到文本和上下文。
 - 冒烟（Host）：`node scripts/smoke-host.mjs` 用假 Session、文件系统和策略调用保存路由，覆盖成功写入、`stale`、只读拒绝、非 `.docx`、目录目标、缺失 Session、无效 DOCX 字节和远程主机拒绝。
-- 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览和阶段二的编辑/保存已在真实页面验证；阶段三的选区、AI 对话框、输入框回填和冲突提示、以及 HarfBuzz async chunk 的浏览器加载与字体注册/切换仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。
+- 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览和阶段二的编辑/保存已在真实页面验证；阶段三的选区、AI 对话框、输入框回填、发送后聊天记录中的摘要展示和冲突提示、以及 HarfBuzz async chunk 的浏览器加载与字体注册/切换仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。

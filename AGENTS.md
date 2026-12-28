@@ -35,6 +35,7 @@
 - 字体注册通过 `src/client/font-file.js` 读取 `.ttf` / `.otf` 元数据、再由 `createFontSource` 写入 `DocxEditor.Root` 的字体配置；不要用 CSS 伪造字体列表，也不要把用户注册的字体持久化或嵌入 DOCX。字体只在当前编辑器内存中有效。
 - HarfBuzz 模块不能用同步 CJS 或 stub 代替：构建将它编成 `client.harfbuzz.js` 异步 factory，编辑器通过包装层注入的 `require.async("./client.harfbuzz.js")` 加载；`client.docx.js` 内的调用点由 `scripts/build-config.mjs` 改写。升级 `@docx-editor.dev/core` 时先重新验证这条加载链和 HarfBuzz 版本检查。
 - 选区引用格式在 payload 中带 `format` 版本；不兼容地改动字段或偏移约定时，要提升该格式版本并同步更新文档与测试。
+- DSH 发送消息时只保留引用原文，输入框的 `QuoteSummary` 不会随消息保存；聊天记录中的选区摘要由 `simpleOfficeSelection` user-text 规则加 `conversation.user.text.node` 渲染器从 `[marker]` 和 JSON 重建。修改 `formatSelectionQuote` 或 payload 字段时，要同步更新解析、渲染、`scripts/smoke.mjs` 和 `docs/DESIGN.md`。
 - DSH 0.4 起 `workspaceFiles` 的调用参数为 `(sessionId, { path, hostId? }, …)`，关联服务注入键为 `remote:workspaceFiles`；读取与 `stat` 必须传 WorkspaceLocation。保存路由只支持本地文件系统，带 `hostId` 的远程文件要明确拒绝，不能退回成本地同名路径。
 
 ## 文档入口

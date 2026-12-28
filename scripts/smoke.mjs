@@ -12,6 +12,8 @@ import vm from 'node:vm'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const hostRequire = createRequire(import.meta.url)
+const React = hostRequire('react')
+const { renderToStaticMarkup } = hostRequire('react-dom/server')
 const code = await readFile(path.join(root, 'client.js'), 'utf8')
 
 let loaded
@@ -50,7 +52,7 @@ require.async = async (specifier) => {
 const plugin = loaded.factory(require)
 assert.equal(typeof plugin.apply, 'function')
 assert.ok(Array.isArray(plugin.inject))
-for (const service of ['slots', 'locale', 'documentPreviews', 'remote', 'remote:workspaceFiles', 'theme']) {
+for (const service of ['slots', 'locale', 'documentPreviews', 'remote', 'remote:workspaceFiles', 'theme', 'uiConversation']) {
   assert.ok(plugin.inject.includes(service), `plugin does not inject ${service}`)
 }
 assert.ok(!plugin.inject.includes('remote.workspaceFiles'), 'plugin still injects the removed dotted association key')
@@ -59,6 +61,7 @@ const effects = []
 const dictionaries = []
 const definitions = []
 const slots = []
+const userTextRules = []
 let boundNamespace
 const dictionariesByNamespace = new Map()
 
@@ -99,7 +102,12 @@ const ctx = {
   slots: {
     inject(owner, callback) {
       assert.ok(
-        ['sidebar.right.tab.document', 'conversation.composer.dock', 'shell.overlay'].includes(owner),
+        [
+          'sidebar.right.tab.document',
+          'conversation.composer.dock',
+          'conversation.user.text.node',
+          'shell.overlay',
+        ].includes(owner),
         `unexpected slot owner ${owner}`,
       )
       return callback()
@@ -109,11 +117,21 @@ const ctx = {
       return () => {}
     },
   },
+  uiConversation: {
+    userText: {
+      register(rule) {
+        userTextRules.push(rule)
+        return () => {}
+      },
+    },
+  },
   remote: { workspaceFiles: {} },
 }
 
 assert.doesNotThrow(() => plugin.apply(ctx))
-assert.equal(effects.length, 5, 'expected dictionaries, preview definition, and three slot effects')
+assert.equal(effects.length, 7, 'expected dictionaries, quote rule, preview definition, and four slot effects')
+assert.equal(userTextRules.length, 1, 'sent selection quote rule was not registered')
+assert.equal(userTextRules[0].id, 'simpleOfficeSelection')
 assert.equal(dictionaries.length, 1)
 assert.equal(dictionaries[0].namespace, 'simpleOffice')
 for (const locale of ['en', 'zh']) {
@@ -148,17 +166,22 @@ assert.equal(definition.loading, 'renderer')
 assert.equal(definition.wrap, false)
 assert.equal(definition.title(), 'Simple Office')
 
-assert.equal(slots.length, 3)
+assert.equal(slots.length, 4)
 const bodySlot = slots.find(slot => slot.owner === 'sidebar.right.tab.document')
 const composerSlot = slots.find(slot => slot.owner === 'conversation.composer.dock')
 const overlaySlot = slots.find(slot => slot.owner === 'shell.overlay')
-assert.ok(bodySlot && composerSlot && overlaySlot, 'missing one of the document/composer/overlay registrations')
+const sentQuoteSlot = slots.find(slot => slot.owner === 'conversation.user.text.node')
+assert.ok(bodySlot && composerSlot && overlaySlot && sentQuoteSlot,
+  'missing one of the document/composer/overlay/sent-quote registrations')
 assert.equal(bodySlot.options.key, definition.id)
 assert.equal(bodySlot.options.locale, 'simpleOffice')
 assert.equal(typeof bodySlot.component, 'function')
 assert.equal(typeof composerSlot.component, 'function')
 assert.equal(typeof overlaySlot.component, 'function')
 assert.equal(overlaySlot.options.locale, 'simpleOffice')
+assert.equal(sentQuoteSlot.options.key, 'simpleOfficeSelection')
+assert.equal(sentQuoteSlot.options.locale, 'simpleOffice')
+assert.equal(typeof sentQuoteSlot.component, 'function')
 
 assert.deepEqual(
   { ...plugin.parseSessionFileAddress('dsh-resource://file/session/s1/notes/%E6%8A%A5%E5%91%8A.docx?x=1') },
@@ -178,6 +201,53 @@ assert.deepEqual(
   { ...plugin.workspaceLocationOf({ path: '/remote/report.docx', hostId: 'ssh-1' }) },
   { hostId: 'ssh-1', path: '/remote/report.docx' },
 )
+
+{
+  const composed = plugin.composeSelectionQuote({
+    payload: {
+      format: 'simple-office/selection@1',
+      type: 'local',
+      path: '/sdcard/Dev/simple-office-test.docx',
+      file_id: 'file-1',
+      source: 'doc',
+      timestamp: 1,
+      dirty: false,
+      truncated: false,
+      context_before: '',
+      context_after: '',
+      text: '这是需要定位的句子。',
+    },
+    excerpt: '这是需要定位的句子。',
+    truncated: false,
+  }, {
+    comment: '修改的内容用绿色文字',
+    label: '文档选区',
+    title: 'simple-office-test.docx',
+    truncatedLabel: '（选区已截断）',
+  })
+  assert.ok(composed)
+  const quoted = composed.text.split('\n').map(line => `> ${line}`).join('\n')
+  const node = userTextRules[0].match(`${quoted}\n\n后续说明`, 0, { read: () => undefined })
+  assert.ok(node, 'sent selection quote was not recognized')
+  assert.equal(node.id, 'simpleOfficeSelection')
+  assert.equal(node.start, 0)
+  assert.equal(node.end, quoted.length)
+  assert.equal(node.data.label, '文档选区')
+  assert.equal(node.data.title, 'simple-office-test.docx')
+  assert.equal(node.data.detail, '这是需要定位的句子。')
+  assert.equal(node.data.body, '修改的内容用绿色文字')
+  assert.equal(node.data.truncated, false)
+  assert.equal(userTextRules[0].match('> 普通引用', 0, { read: () => undefined }), undefined)
+  assert.equal(plugin.parseSelectionQuoteText('> 普通引用'), null)
+  const markup = renderToStaticMarkup(React.createElement(sentQuoteSlot.component, {
+    node: { id: node.id, start: node.start, end: node.end, data: node.data },
+    t: key => ({ 'ai.selectionLabel': 'Document selection', 'ai.selectionTruncated': '(selection truncated)' }[key] ?? key),
+  }))
+  assert.match(markup, /文档选区/u)
+  assert.match(markup, /修改的内容用绿色文字/u)
+  assert.ok(markup.includes('dsh-simple-office-sent-quote'))
+  assert.ok(!markup.includes('/sdcard/Dev/simple-office-test.docx'), 'sent quote leaked the full path inline')
+}
 
 // Composer insertion: atomic quote chip + editable instruction, never a submit.
 // The fake mirrors DSH's real selection behavior: captureInsertion returns the

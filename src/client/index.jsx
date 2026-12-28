@@ -22,12 +22,66 @@ const AI_QUOTE_LIMIT = 8000
 const SELECTION_FORMAT = 'simple-office/selection@1'
 const SELECTION_CONTEXT_LIMIT = 120
 const SELECTION_PREVIEW_LIMIT = 180
+const SELECTION_QUOTE_ID = 'simpleOfficeSelection'
 const SELECTION_PROJECTION = 'body paragraphs in document order (including table-cell paragraphs), joined with one LF'
 const SELECTION_COORDINATE = Object.freeze({
   unit: 'utf16',
   projection: SELECTION_PROJECTION,
   range: '[begin,end)',
 })
+const SENT_QUOTE_STYLE = {
+  display: 'inline-flex',
+  alignItems: 'baseline',
+  gap: 4,
+  maxWidth: 'min(80%, 300px)',
+  color: 'var(--dsw-alias-state-business-primary)',
+  fontSize: 'var(--dsh-content-font-size, 14px)',
+  lineHeight: 'calc(20px + var(--dsh-content-font-delta, 0px))',
+  verticalAlign: 'baseline',
+}
+const SENT_QUOTE_MARK_STYLE = {
+  flex: 'none',
+  alignSelf: 'center',
+  fontFamily: 'Georgia, "Times New Roman", serif',
+  fontSize: 20,
+  fontWeight: 700,
+  lineHeight: 1,
+}
+const SENT_QUOTE_SOURCE_STYLE = {
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+}
+const SENT_QUOTE_BODY_STYLE = { color: 'var(--dsw-alias-label-secondary)' }
+const SENT_QUOTE_HIDDEN_STYLE = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+}
+const SENT_QUOTE_CARD_STYLE = {
+  position: 'fixed',
+  zIndex: 100,
+  boxSizing: 'border-box',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  padding: '8px 10px',
+  borderRadius: 'var(--dsw-radius-lg, 12px)',
+  background: 'var(--dsw-alias-hovercard-bg, var(--dsw-alias-bg-layer-1))',
+  boxShadow: 'var(--dsw-shadow-lv3)',
+  color: 'var(--dsw-alias-label-primary)',
+  fontSize: 14,
+  lineHeight: '20px',
+  overflow: 'auto',
+  overflowWrap: 'anywhere',
+}
+const SENT_QUOTE_TITLE_STYLE = { color: 'var(--dsw-alias-state-business-primary)' }
+const SENT_QUOTE_DETAIL_STYLE = { color: 'var(--dsw-alias-label-secondary)' }
+const SENT_QUOTE_COMMENT_STYLE = { whiteSpace: 'pre-wrap' }
 
 export const inject = [
   'slots',
@@ -36,6 +90,7 @@ export const inject = [
   'remote',
   'remote:workspaceFiles',
   'theme',
+  'uiConversation',
 ]
 
 /** One shared lazy-chunk request; a failed load is forgotten so Retry can fetch again. */
@@ -467,6 +522,79 @@ export function composeSelectionQuote(prepared, meta) {
 }
 
 /**
+ * Rebuild the readable summary of a sent selection quote from its persisted
+ * raw text. DSH keeps only the Markdown blockquote after sending and discards
+ * the composer QuoteSummary, so the chat renderer needs this reconstruction.
+ * @param {string} text - Decoded quote text (blockquote markers removed).
+ * @returns {{ label: string, title: string, detail: string, body: string, truncated: boolean } | null} Summary, or null when this is not a supported selection quote.
+ */
+export function parseSelectionQuoteText(text) {
+  if (typeof text !== 'string' || text === '') return null
+  const lines = text.replace(/\r\n?/gu, '\n').split('\n')
+  let jsonStart = -1
+  for (let index = 0; index < lines.length; index += 1) {
+    if (lines[index] === '{') {
+      jsonStart = index
+      break
+    }
+  }
+  if (jsonStart < 1) return null
+  const marker = /^\[([^\]\n]+)\]$/u.exec(lines[jsonStart - 1] ?? '')
+  if (marker === null) return null
+  let payload
+  try {
+    payload = JSON.parse(lines.slice(jsonStart).join('\n'))
+  } catch {
+    return null
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
+  if (payload.format !== SELECTION_FORMAT) return null
+  if (typeof payload.path !== 'string' || typeof payload.text !== 'string') return null
+  const comment = typeof payload.comment === 'string' ? payload.comment.trim() : ''
+  const label = marker[1].trim()
+  if (comment === '' || label === '') return null
+  const fileName = payload.path.split(/[\\/]/u).filter(Boolean).pop()
+  return {
+    label,
+    title: fileName || payload.path || 'document.docx',
+    detail: selectionPreview(payload.text),
+    body: comment,
+    truncated: payload.truncated === true,
+  }
+}
+
+/**
+ * Decode the `>` markers from one Markdown blockquote range.
+ * @param {string} text - Blockquote source including markers.
+ * @returns {string} Quote content with normalized line endings.
+ */
+function decodeSelectionQuote(text) {
+  return text.replace(/\r\n?/gu, '\n').replace(/^ {0,3}>[ \t]?/gmu, '')
+}
+
+/**
+ * User-text rule that claims only this plugin's sent selection blockquotes.
+ * DSH's generic quote rule stays responsible for every other blockquote and
+ * for the separators around these blocks.
+ */
+const selectionQuoteRule = {
+  id: SELECTION_QUOTE_ID,
+  order: -100,
+  match(text, from) {
+    const pattern = /^ {0,3}>[^\r\n]*(?:\r?\n {0,3}>[^\r\n]*)*/gmu
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index
+      const end = start + match[0].length
+      if (start < from) continue
+      const summary = parseSelectionQuoteText(decodeSelectionQuote(match[0]))
+      if (summary === null) continue
+      return { id: SELECTION_QUOTE_ID, start, end, data: summary }
+    }
+    return undefined
+  },
+}
+
+/**
  * Whether one keyboard event should act like clicking the dialog's confirm
  * button. Shift+Enter and IME composition are left to the textarea.
  * @param {object} event - Keyboard event, including a React synthetic event.
@@ -562,6 +690,11 @@ function StateMessage({ title, hint, detail, actionLabel, onAction }) {
 export function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-simple-office: dictionaries')
   const boundT = ctx.locale.bind(NS)
+
+  ctx.effect(
+    () => ctx.uiConversation.userText.register(selectionQuoteRule),
+    'dsh-simple-office: sent selection quote rule',
+  )
 
   ctx.effect(() => ctx.documentPreviews.register({
     id: IMPL_ID,
@@ -1236,6 +1369,119 @@ export function apply(ctx) {
     return null
   }
 
+  function SentSelectionQuote(props) {
+    const summary = props.node && typeof props.node.data === 'object' && props.node.data !== null
+      ? props.node.data
+      : {}
+    const t = typeof props.t === 'function'
+      ? props.t
+      : (key) => {
+          const dict = ctx.locale.getLocale().active.toLowerCase().startsWith('zh') ? zh : en
+          return dict[key] ?? key
+        }
+    const label = typeof summary.label === 'string' && summary.label !== ''
+      ? summary.label
+      : t('ai.selectionLabel')
+    const title = typeof summary.title === 'string' && summary.title !== ''
+      ? summary.title
+      : 'document.docx'
+    const detailBase = typeof summary.detail === 'string' ? summary.detail : ''
+    const body = typeof summary.body === 'string' ? summary.body : ''
+    const detail = `${detailBase}${summary.truncated === true ? ` ${t('ai.selectionTruncated')}` : ''}`.trim()
+    // The renderer's global standard prop portals the card beside the app root.
+    const Portal = typeof props.useDocumentPortal === 'function' ? props.useDocumentPortal() : null
+    const anchorRef = React.useRef(null)
+    const hideTimerRef = React.useRef(null)
+    const [position, setPosition] = React.useState(null)
+
+    const cancelClose = React.useCallback(() => {
+      if (hideTimerRef.current === null) return
+      clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
+    }, [])
+
+    const scheduleClose = React.useCallback(() => {
+      cancelClose()
+      hideTimerRef.current = setTimeout(() => {
+        hideTimerRef.current = null
+        setPosition(null)
+      }, 120)
+    }, [cancelClose])
+
+    const openCard = React.useCallback(() => {
+      cancelClose()
+      const anchor = anchorRef.current
+      if (anchor === null || typeof window === 'undefined') return
+      const rect = anchor.getBoundingClientRect()
+      const margin = 8
+      const gap = 8
+      const width = Math.min(320, Math.max(120, window.innerWidth - margin * 2))
+      const left = Math.min(Math.max(margin, rect.left), Math.max(margin, window.innerWidth - width - margin))
+      const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - margin - gap)
+      const spaceAbove = Math.max(0, rect.top - margin - gap)
+      const above = spaceBelow < 160 && spaceAbove > spaceBelow
+      const maxHeight = Math.min(420, Math.max(96, above ? spaceAbove : spaceBelow))
+      setPosition(above
+        ? { left, bottom: window.innerHeight - rect.top + gap, width, maxHeight }
+        : { left, top: rect.bottom + gap, width, maxHeight })
+    }, [cancelClose])
+
+    const handlePointerEnter = React.useCallback((event) => {
+      if (event.pointerType === 'touch') return
+      openCard()
+    }, [openCard])
+
+    React.useEffect(() => () => cancelClose(), [cancelClose])
+
+    React.useEffect(() => {
+      if (position === null) return undefined
+      const close = () => { setPosition(null) }
+      window.addEventListener('scroll', close, true)
+      window.addEventListener('resize', close)
+      return () => {
+        window.removeEventListener('scroll', close, true)
+        window.removeEventListener('resize', close)
+      }
+    }, [position])
+
+    const card = position === null ? null : (
+      <span
+        className="dsh-simple-office-sent-quote-card"
+        style={{ ...SENT_QUOTE_CARD_STYLE, ...position }}
+        aria-hidden="true"
+        onPointerEnter={cancelClose}
+        onPointerLeave={scheduleClose}
+      >
+        <span style={SENT_QUOTE_TITLE_STYLE}>{title}</span>
+        {detail === '' ? null : <span style={SENT_QUOTE_DETAIL_STYLE}>{detail}</span>}
+        <span style={SENT_QUOTE_COMMENT_STYLE}>{body}</span>
+      </span>
+    )
+
+    return (
+      <>
+        <span
+          ref={anchorRef}
+          className="dsh-simple-office-sent-quote"
+          style={SENT_QUOTE_STYLE}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={scheduleClose}
+        >
+          <span className="dsh-simple-office-sent-quote-mark" style={SENT_QUOTE_MARK_STYLE} aria-hidden="true">“</span>
+          <span className="dsh-simple-office-sent-quote-source" style={SENT_QUOTE_SOURCE_STYLE}>
+            <span aria-hidden="true">{label}</span>
+            <span className="dsh-simple-office-sent-quote-sr" style={SENT_QUOTE_HIDDEN_STYLE}>
+              {detail === '' ? title : `${title} ${detail}`}
+            </span>
+            {' '}
+            <span className="dsh-simple-office-sent-quote-body" style={SENT_QUOTE_BODY_STYLE}>{body}</span>
+          </span>
+        </span>
+        {card === null ? null : (Portal === null ? card : <Portal>{card}</Portal>)}
+      </>
+    )
+  }
+
   function AiOverlay(props) {
     const snapshot = React.useSyncExternalStore(ai.subscribe, ai.getSnapshot, ai.getSnapshot)
     const t = typeof props.t === 'function'
@@ -1542,4 +1788,11 @@ export function apply(ctx) {
     order: 100,
     locale: NS,
   }, AiOverlay)), 'dsh-simple-office: AI selection overlay')
+
+  ctx.effect(() => ctx.slots.inject('conversation.user.text.node', () => ctx.slots.register({
+    name: 'conversation.user.text.node',
+    key: SELECTION_QUOTE_ID,
+    priority: 100,
+    locale: NS,
+  }, SentSelectionQuote)), 'dsh-simple-office: sent selection quote')
 }
