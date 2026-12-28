@@ -6,10 +6,10 @@ DeepSeek Harness 的 Word 文档插件：在右侧栏打开、编辑、保存 `.
 
 ## 技术栈
 
-- **DSH Client 插件**：使用 `documentPreviews`、`sidebar.right.tab.document`、`shell.overlay`、`conversation.composer.dock` 等扩展点；界面跟随 DSH 的明暗主题和语言。当前要求 `engines.dsh: ^0.3.0-rc.4`。
+- **DSH Client 插件**：使用 `documentPreviews`、`sidebar.right.tab.document`、`shell.overlay`、`conversation.composer.dock` 等扩展点；界面跟随 DSH 的明暗主题和语言。当前要求 `engines.dsh: ^0.4.0-rc.1`。
 - **DOCX 引擎**：EigenPal [DOCX Editor](https://github.com/eigenpal/docx-editor) `@docx-editor.dev/core`、`react`、`i18n` 2.46.0（Apache-2.0），负责解析、分页渲染、编辑命令和保存；未使用 Pro 包。
 - **字体 shaping**：需要字体时按需加载同包内的 HarfBuzz 15.0.0 WASM；`client.harfbuzz.js` 是带顶层 await 的异步 chunk，由 DOCX Editor 的字体加载路径触发，不在打开文档时预先加载。
-- **文件读写**：用 DSH `workspaceFiles.readBytes` 读取文件字节；用插件自己的 Host 路由 `POST /api/simple-office/save` 保存，并校验 Session、文件版本、`.docx` 类型与沙箱策略。
+- **文件读写**：用 DSH `workspaceFiles.readBytes(sessionId, { path, hostId? }, …)` 读取文件字节；用插件自己的 Host 路由 `POST /api/simple-office/save` 保存，并校验 Session、文件版本、`.docx` 类型与沙箱策略。保存路由目前只支持本地文件系统。
 - **构建**：esbuild 0.28.2。`client.js` 是插件入口，`client.docx.js` 是按需加载的编辑器 chunk，`client.harfbuzz.js` 是字体 shaping chunk；React 由 DSH 宿主提供，不重复打包。
 - **图标**：Microsoft Fluent UI System Icons 1.1.348（MIT）；菜单栏、AI 触发按钮和 AI 对话框统一使用。
 - **测试**：Node.js 22+；静态检查、Client 冒烟、Host 冒烟分别由 `scripts/check.mjs`、`scripts/smoke.mjs`、`scripts/smoke-host.mjs` 执行。
@@ -73,12 +73,13 @@ npm run smoke
 - 改源码后必须重新构建；`client.js`、`client.docx.js` 和 `client.harfbuzz.js` 是提交到 git 的产物，不要手工编辑。
 - 本机 `/sdcard` 为 noexec 时，把 esbuild 二进制放到可执行目录并通过 `ESBUILD_BINARY_PATH` 指定（具体命令见 [AGENTS.md](AGENTS.md)）。
 - `npm run check` 检查包清单、本地化文件、图标、bundle 语法和模块注册格式。
-- `npm run smoke` 检查 Client 注册、选区 payload/意见/storage 逻辑、快捷键判定、TTF 元数据解析与字体合并、HarfBuzz chunk 初始化，以及 Host 保存路由的成功、冲突、拒绝和非法输入路径。
+- `npm run smoke` 检查 Client 注册、选区 payload/意见/storage 逻辑、快捷键判定、TTF 元数据解析与字体合并、HarfBuzz chunk 初始化，以及 Host 保存路由的成功、冲突、拒绝（含远程主机）和非法输入路径。
 - 改动第三方依赖或图标许可说明时运行 `npm run notices`。
 
 ## 已知限制
 
 - 仅支持编辑 `.docx`；`.xlsx`、`.pptx`、PDF、修订/批注/协作等 DOCX Editor Pro 功能尚未支持。
+- 保存路由只支持本地执行主机；资源地址带 `?host=` 的远程 `.docx` 暂不支持保存，插件会明确提示且不会改写到本机同名路径。
 - 默认不打包字体。通过 **注册字体** 导入的 `.ttf` / `.otf` 只保存在当前编辑器的内存中，不会嵌入或写入 DOCX，也不会安装到系统；刷新页面、重新打开文档或切换查看器后需重新注册。单字体 face 上限为 64 MiB；`.ttc` 集合、非字体文件或损坏文件会在浏览器提示错误。只注册部分字重/样式时，粗体、斜体或文档里的其他字重仍可能使用最近字重、合成样式或回退字体。
 - 保存会覆盖原文件且没有备份；只保护页面关闭/刷新，切换查看器或关闭标签页会丢弃未保存修改。
 - AI 引用中的偏移是生成时的快照，且单位是 UTF-16 码元；接收方必须能复现对应投影，否则应回退到 `text` + `context_before`/`context_after`。页眉/脚注等非正文选区不提供全局范围，表格选区要求读取器包含表格段落。

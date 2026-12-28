@@ -81,8 +81,8 @@ assert.deepEqual([...registeredRoute.methods], ['POST'])
 assert.equal(registeredRoute.requestBody, 'streaming')
 assert.equal(typeof registeredRoute.fetch, 'function')
 
-const saveUrl = (sessionId, path, expectedVersion) => {
-  const params = new URLSearchParams({ sessionId, path, expectedVersion })
+const saveUrl = (sessionId, path, expectedVersion, extra = {}) => {
+  const params = new URLSearchParams({ sessionId, path, expectedVersion, ...extra })
   return `http://localhost/api/simple-office/save?${params.toString()}`
 }
 const docx = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 8, 7, 6, 5])
@@ -155,6 +155,17 @@ const docx = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 8, 7, 6, 5])
   ))
   assert.equal(response.status, 400)
   assert.equal((await response.json()).code, 'invalid')
+}
+
+{
+  const writesBefore = writeCalls.length
+  const response = await handleSave(ctx, new Request(
+    saveUrl('s1', 'report.docx', 'v2', { hostId: 'remote-1' }),
+    { method: 'POST', body: docx },
+  ))
+  assert.equal(response.status, 400)
+  assert.equal((await response.json()).code, 'remote')
+  assert.equal(writeCalls.length, writesBefore, 'a remote save reached the local filesystem')
 }
 
 console.log('smoke: Host save route validates DOCX bytes, versions, sessions, and policy')

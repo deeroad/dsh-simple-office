@@ -76,8 +76,12 @@ export async function handleSave(ctx, request) {
   const sessionId = (url.searchParams.get('sessionId') ?? '').trim()
   const path = url.searchParams.get('path') ?? ''
   const expectedVersion = url.searchParams.get('expectedVersion') ?? ''
+  const hostId = (url.searchParams.get('hostId') ?? '').trim()
   if (sessionId === '' || path === '' || expectedVersion === '') {
     return failure(400, 'invalid', 'sessionId, path and expectedVersion are required.')
+  }
+  if (hostId !== '') {
+    return failure(400, 'remote', 'Saving files on remote execution hosts is not supported yet.')
   }
   if (path.includes('\0') || !/\.docx$/iu.test(path)) {
     return failure(400, 'invalid', 'Only DOCX files can be saved.')

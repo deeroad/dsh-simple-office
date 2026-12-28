@@ -34,7 +34,7 @@ export const inject = [
   'locale',
   'documentPreviews',
   'remote',
-  'remote.workspaceFiles',
+  'remote:workspaceFiles',
   'theme',
 ]
 
@@ -57,7 +57,7 @@ function loadEditorModule() {
  * Read the session file named by a `dsh-resource://file/session/...` address
  * without depending on host runtime packages.
  * @param {string} address - Complete file resource address.
- * @returns {{ sessionId: string, path: string } | null} Session and decoded path, or null.
+ * @returns {{ sessionId: string, path: string, hostId?: string } | null} Session, decoded path and optional execution host, or null.
  */
 export function parseSessionFileAddress(address) {
   try {
@@ -67,10 +67,44 @@ export function parseSessionFileAddress(address) {
     if (parts[0] !== 'session') return null
     const [encodedId, ...segments] = parts.slice(1)
     if (!encodedId || segments.length === 0) return null
-    return { sessionId: decodeURIComponent(encodedId), path: segments.map(decodeURIComponent).join('/') }
+    const hostId = parseHostId(address, end)
+    return {
+      sessionId: decodeURIComponent(encodedId),
+      path: segments.map(decodeURIComponent).join('/'),
+      ...(hostId === undefined ? {} : { hostId }),
+    }
   } catch {
     return null
   }
+}
+
+/**
+ * Read the optional `host` query parameter from a file address.
+ * @param {string} address - Complete file resource address.
+ * @param {number} end - Index of the first query/fragment character, or -1.
+ * @returns {string | undefined} Non-empty execution host id, or undefined.
+ */
+function parseHostId(address, end) {
+  if (end === -1 || address[end] !== '?') return undefined
+  const hash = address.indexOf('#', end + 1)
+  const query = address.slice(end + 1, hash === -1 ? undefined : hash)
+  for (const part of query.split('&')) {
+    if (!part.startsWith('host=')) continue
+    const hostId = decodeURIComponent(part.slice(5))
+    return hostId === '' ? undefined : hostId
+  }
+  return undefined
+}
+
+/**
+ * Build the DSH 0.4 WorkspaceLocation for one addressed Session file.
+ * @param {{ path: string, hostId?: string }} file - Parsed session file address.
+ * @returns {{ path: string, hostId?: string }} Location accepted by workspaceFiles RPCs.
+ */
+export function workspaceLocationOf(file) {
+  return file.hostId === undefined
+    ? { path: file.path }
+    : { hostId: file.hostId, path: file.path }
 }
 
 /** Opaque per-open-document id; the path and file_version remain the durable locators. */
@@ -786,7 +820,12 @@ export function apply(ctx) {
         loadedAddressRef.current = resourceAddress
         setView({ phase: 'error', bytes: null, error: '', problem: 'address' })
       } else {
-        ctx.remote.workspaceFiles.readBytes(file.sessionId, file.path, {}, controller.signal).then(
+        ctx.remote.workspaceFiles.readBytes(
+          file.sessionId,
+          workspaceLocationOf(file),
+          {},
+          controller.signal,
+        ).then(
           (result) => {
             if (!active || controller.signal.aborted) return
             if (result.ok) {
@@ -879,7 +918,11 @@ export function apply(ctx) {
       }
       conflictBusyRef.current = true
       setConflictBusy(true)
-      ctx.remote.workspaceFiles.stat(file.sessionId, file.path, tabSignal).then(
+      ctx.remote.workspaceFiles.stat(
+        file.sessionId,
+        workspaceLocationOf(file),
+        tabSignal,
+      ).then(
         (result) => {
           if (tabSignal.aborted) return
           conflictBusyRef.current = false
@@ -917,6 +960,10 @@ export function apply(ctx) {
       }
       if (file === null) {
         setSaveError(t('docx.badAddress'))
+        return
+      }
+      if (file.hostId !== undefined) {
+        setSaveError(t('docx.saveRemoteUnsupported'))
         return
       }
       if (typeof expectedVersion !== 'string' || expectedVersion === '') {

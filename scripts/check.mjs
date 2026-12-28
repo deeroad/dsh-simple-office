@@ -19,7 +19,7 @@ assert.equal(pkg.exports['./icon'], './icon.png')
 assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
 assert.equal(pkg.dsh.client.platform, 'web')
 assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-documentpreview'))
-assert.equal(pkg.engines.dsh, '^0.3.0-rc.4')
+assert.equal(pkg.engines.dsh, '^0.4.0-rc.1')
 
 for (const name of [
   'index.js', 'client.js', 'client.docx.js', 'client.harfbuzz.js', 'cordis.patch.yml', 'icon.png',

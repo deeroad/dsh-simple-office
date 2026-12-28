@@ -50,9 +50,10 @@ require.async = async (specifier) => {
 const plugin = loaded.factory(require)
 assert.equal(typeof plugin.apply, 'function')
 assert.ok(Array.isArray(plugin.inject))
-for (const service of ['slots', 'locale', 'documentPreviews', 'remote.workspaceFiles', 'theme']) {
+for (const service of ['slots', 'locale', 'documentPreviews', 'remote', 'remote:workspaceFiles', 'theme']) {
   assert.ok(plugin.inject.includes(service), `plugin does not inject ${service}`)
 }
+assert.ok(!plugin.inject.includes('remote.workspaceFiles'), 'plugin still injects the removed dotted association key')
 
 const effects = []
 const dictionaries = []
@@ -163,8 +164,20 @@ assert.deepEqual(
   { ...plugin.parseSessionFileAddress('dsh-resource://file/session/s1/notes/%E6%8A%A5%E5%91%8A.docx?x=1') },
   { sessionId: 's1', path: 'notes/报告.docx' },
 )
+assert.deepEqual(
+  { ...plugin.parseSessionFileAddress('dsh-resource://file/session/s1//sdcard/Dev/report.docx?host=ssh-1#page=2') },
+  { sessionId: 's1', path: '/sdcard/Dev/report.docx', hostId: 'ssh-1' },
+)
 assert.equal(plugin.parseSessionFileAddress('dsh-resource://file/absolute/tmp/a.docx'), null)
 assert.equal(plugin.parseSessionFileAddress('dsh-resource://file/session/s1'), null)
+assert.deepEqual(
+  { ...plugin.workspaceLocationOf({ path: '/sdcard/Dev/report.docx' }) },
+  { path: '/sdcard/Dev/report.docx' },
+)
+assert.deepEqual(
+  { ...plugin.workspaceLocationOf({ path: '/remote/report.docx', hostId: 'ssh-1' }) },
+  { hostId: 'ssh-1', path: '/remote/report.docx' },
+)
 
 // Composer insertion: atomic quote chip + editable instruction, never a submit.
 // The fake mirrors DSH's real selection behavior: captureInsertion returns the

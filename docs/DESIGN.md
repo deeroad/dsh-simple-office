@@ -18,8 +18,8 @@
 - 采用 DSH 已有扩展点，而不是注册新的右侧栏页面：
   - `ctx.documentPreviews.register({ id, extensions: ['docx'], priority: 'extension', loading: 'renderer', ... })`：接管 `.docx` 的默认预览；DSH 自带的 Office/PDF 预览仍作为备选。
   - `sidebar.right.tab.document` 槽：承载我们的预览组件。文件卡片点击、文件链接、文件树打开的路径都不需要改。
-- 读取：`ctx.remote.workspaceFiles.readBytes(sessionId, path, {}, signal)`。
-- 写入：新增 Host 侧的 owner-authenticated Connection 路由 `POST /api/simple-office/save`，使用 `ctx.sandboxPolicy` 与 `ctx.fs.writeBytes` 在 Session 文件策略内原子写回原文件；不使用没有写方法的 `workspaceFiles`。
+- 读取：`ctx.remote.workspaceFiles.readBytes(sessionId, { path, hostId? }, {}, signal)`。DSH 0.4 起文件坐标由资源地址中的绝对路径和可选 `?host=` 查询参数组成；插件的 `remote:workspaceFiles` 服务键沿用 Cordis 的 `:` 关联键语法。
+- 写入：新增 Host 侧的 owner-authenticated Connection 路由 `POST /api/simple-office/save`，使用 `ctx.sandboxPolicy` 与 `ctx.fs.writeBytes` 在 Session 文件策略内原子写回原文件；不使用没有写方法的 `workspaceFiles`。该路由只处理本地文件系统。
 - 组件组合：`DocxEditor.Root` 接收 `mode`、`colorMode`、`locale`、`onReady`、`onChange`，内部组合 `Toolbar`、`Viewport`、`Content`、`OpenFailure` 和 `LocaleProvider`，由插件自己的状态条承载保存操作。
 - 样式：编辑器的 `editor.css` 通过组件内 `<style>` 挂载，全部规则都在 `.docx-editor` 或 `.docx-*` 下，不会污染 DSH 宿主；我们自己的样式用 `.dsh-simple-office-*` 前缀，颜色只用 `--dsw-alias-*` 主题变量。
 - 构建：esbuild 将 `src/client/index.jsx` 和 `src/client/docx-editor.jsx` 分别打包成 `client.js`（入口）和 `client.docx.js`（懒加载 chunk），封装进 DSH 的 `window.__ModuleLoader__.load` 工厂格式。React、React DOM 由宿主模块表提供，避免重复 React。HarfBuzz 另编成异步 factory chunk `client.harfbuzz.js`，把 WASM 内嵌为 data URL；`client.docx.js` 通过注入的 async import helper 使用 DSH 的 `require.async()` 加载它。
@@ -54,14 +54,14 @@
 - 状态条：编辑器上方是插件自己的状态条（Saved / Unsaved changes / Saving…），右侧为刷新与保存两个图标按钮。刷新调用 `reloadDocument()` 从磁盘重新读取并丢弃未保存修改；保存写入文件。在插件区域内按 `Ctrl+S` / `Cmd+S` 会在捕获阶段触发保存并阻止浏览器自带保存对话框。保存不会自动发生。
 - 脏状态：Root 的 `onChange` 中带 `source`（`load`、`refresh`、`recovery`）的事件是加载替换，不算本地编辑；其他变更把文档标记为未保存。`beforeunload` 在未保存时触发浏览器的离开确认。
 - 保存入口（Host）：DSH 的 `workspaceFiles` Remote 只有 `read`、`readBytes`、`stat`、`list`、`search`、`changes`，没有写入方法。Host 侧 `index.js` 注册 owner-authenticated 的 Connection 路由 `POST /api/simple-office/save`，Client 以同源相对路径 `api/simple-office/save` 调用：
-  - query：`sessionId`（资源地址所属 Session）、`path`（地址中的路径）、`expectedVersion`（上次读取或保存的文件版本）；
+  - query：`sessionId`（资源地址所属 Session）、`path`（地址中的绝对路径）、`expectedVersion`（上次读取或保存的文件版本）；插件当前不保存远程执行主机上的文件，客户端在资源地址带 `hostId` 时直接提示不支持，Host 路由也会拒绝显式传入的 `hostId`；
   - body：`editor.save()` 返回的 DOCX 原始字节（`application/octet-stream`），不经过 base64；路由以 `streaming` 方式读取，上限 64 MiB；
   - Host 校验必填参数、`.docx` 后缀、Session 是否活跃，调用 `ctx.sandboxPolicy.resolve({ session })`，用 `ctx.fs.lstat` 确认目标是已存在的普通文件，检查 ZIP 魔数 `PK`，再调用 `ctx.fs.writeBytes(target, bytes, { kind: 'replaceIfVersion', version: expectedVersion }, signal, policy)`；底层在策略内以临时文件原子替换并校验版本；
   - 成功返回 `{ ok: true, version }`；失败返回 `stale` (409)、`sandbox` / `permission` (403)、`not-found` (404)、`invalid` (400) 或 `failed` (500)，响应带 `cache-control: no-store`；
   - 只允许保存已存在的 `.docx`，不创建新文件；不写 `.bak` 备份。
 - DSH 自动刷新与冲突：
   - DSH 文档预览在文件变化且自动刷新开启时会重置内容并递增 `revision`。插件在 `view.phase === 'ready'` 时检查：保存中则记录 pending revision；有未保存修改则不替换编辑器，而是显示冲突条：**重新加载（丢弃修改）** 与 **保留我的修改**。
-  - 选“保留我的修改”时，用 `workspaceFiles.stat` 读取当前外部版本并调用 `content.loaded(version)` 结束这次刷新，同时把该版本记为下次保存的 `expectedVersion`；本地编辑保留，下次保存在文件再次变化时才会 stale。
+  - 选“保留我的修改”时，用 `workspaceFiles.stat(sessionId, { path, hostId? }, signal)` 读取当前外部版本并调用 `content.loaded(version)` 结束这次刷新，同时把该版本记为下次保存的 `expectedVersion`；本地编辑保留，下次保存在文件再次变化时才会 stale。
   - 选“重新加载（丢弃修改）”时，清除本地修改、卸载编辑器并调用 `content.reload()` 重新读取。
   - 保存成功后调用 `content.loaded(newVersion)`。如果保存期间内容 `revision` 已经增加（例如本次写入触发了 watch），这会结算新的 revision，避免把自身写入当成外部更新。保存返回 `stale` 时也会进入冲突条。
   - 保存开始前记录 `getDocumentHandle()`，成功后比较编辑器的 `loadId` / `revision`；用户在保存期间继续编辑时仍保持未保存状态，下一次保存才包含这些修改。
@@ -71,6 +71,7 @@
   - 不做自动保存、版本历史或备份；保存保真度受 DOCX Editor 和字体重排限制。
   - 编辑器工具栏在窄侧栏中的折叠/溢出表现还需要在真实页面确认。
   - 编辑器初始使用 `fonts=[]`，默认只有用户手动注册的 `.ttf` / `.otf` 才进入字体配置；字体 shaping 已接入 HarfBuzz，但只注册了部分字重/样式时，粗体、斜体或其他字重仍可能与 Word 的显示不同。
+  - 保存路由只支持本地执行主机；远程执行主机上的文件即使能通过 `workspaceFiles` 读取，保存也会明确提示不支持，不会写入本机同名路径。
 - 验证重点：编辑保存后重新打开、含图片/表格/分页/中文的文档、只读策略拒绝、外部修改后的 stale、保存期间继续编辑、切换查看器前保存。
 
 ### 4.1 本机字体注册（补充，已实现）
@@ -138,7 +139,7 @@
 ## 6. 验证方式
 
 - 静态：`npm run check` 校验包清单、本地化 JSON、图标、三个产物的语法、模块注册格式、`client.docx.js` 对 HarfBuzz chunk 的引用，以及 HarfBuzz chunk 不含 `import.meta` 或 ESM `export` 语句。
-- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册，并评估懒加载 chunk 的模块导出；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。字体部分用合成的 SFNT 文件验证 `name`/`OS/2`/`head` 元数据读取（字重、斜体、nameID 16 与 1），并验证 `mergeFontSources` 的 face 去重/覆盖；HarfBuzz chunk 会在 vm 中完成真实的异步初始化并返回可用的 `versionString()`，以确认 WASM、`export` 转换和 async factory 能执行。
+- 冒烟（Client）：`node scripts/smoke.mjs` 在 Node 的 `vm` 中执行 `client.js`，用假上下文调用 `apply`，断言文档编辑器定义、文档正文/输入框桥/浮层槽注册、`remote:workspaceFiles` 注入键、文件地址的绝对路径与 `?host=` 解析，以及 WorkspaceLocation 组装；同时用合成的段落模型验证 `buildSelectionReference` 的正文投影、重复文本上下文、表格内段落、UTF-16/emoji、跨段选区、截断、非正文/不一致回退，`composeSelectionQuote` 把意见写入 payload 与摘要，`isConfirmEnter` 对 Enter/Shift+Enter/IME 的判定，以及 `appendQuoteToComposer` 的原子引用写入、已有草稿分组和拒绝 quote 时的纯文本降级。字体部分用合成的 SFNT 文件验证 `name`/`OS/2`/`head` 元数据读取（字重、斜体、nameID 16 与 1），并验证 `mergeFontSources` 的 face 去重/覆盖；HarfBuzz chunk 会在 vm 中完成真实的异步初始化并返回可用的 `versionString()`，以确认 WASM、`export` 转换和 async factory 能执行。
 - 定位数据往返（临时脚本，不提交）：用一份含普通段落、重复句、表格单元格、emoji、空段和跨段内容的临时 DOCX 取出段落文本，调用构建后的 `buildSelectionReference` 生成 payload，再只根据带引用块的消息复现投影并定位；另让独立子代理独立解析同一消息。普通、重复、表格、emoji、跨段均可用偏移直接命中；插入段落后旧偏移失效，但用 `text` + 前后文仍能改到新的 `189–231`；截断在代理对边界不会切半。结果确认命中偏移依赖接收方复现同一投影，复现不了时回退到文本和上下文。
-- 冒烟（Host）：`node scripts/smoke-host.mjs` 用假 Session、文件系统和策略调用保存路由，覆盖成功写入、`stale`、只读拒绝、非 `.docx`、目录目标、缺失 Session 和无效 DOCX 字节。
+- 冒烟（Host）：`node scripts/smoke-host.mjs` 用假 Session、文件系统和策略调用保存路由，覆盖成功写入、`stale`、只读拒绝、非 `.docx`、目录目标、缺失 Session、无效 DOCX 字节和远程主机拒绝。
 - 实机：安装到 DSH profile 后，确认插件激活、`documentPreviews` 与槽位挂载成功（在页面已连接时用 `cordis_inspect`）。阶段一的右侧栏预览和阶段二的编辑/保存已在真实页面验证；阶段三的选区、AI 对话框、输入框回填和冲突提示、以及 HarfBuzz async chunk 的浏览器加载与字体注册/切换仍需在真实页面验证。没有浏览器控制时报告该限制，不启动替代浏览器。
