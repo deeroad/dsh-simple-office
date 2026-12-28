@@ -16,6 +16,7 @@ import {
   useParagraphStyle,
   useZoom,
 } from '@docx-editor.dev/react'
+import { readStoredZoom, writeStoredZoom } from './view-state.js'
 
 const LABELS = {
   zh: {
@@ -558,22 +559,68 @@ export function MinimalMenubar({ locale, onSave, canSave, onRegisterFonts, regis
 }
 
 /**
- * Pin the initial auto fit-to-width zoom, then let only explicit user actions change it.
- * DOCX Editor's `setZoom()` leaves fit mode, so a sidebar resize never rescales the page.
+ * Restore a saved fixed zoom, or pin the initial auto fit-to-width scale when
+ * none is saved. DOCX Editor's `setZoom()` leaves fit mode, so a sidebar
+ * resize never rescales the page.
+ * @param {string} storageKey - Per-document view-state key.
  */
-export function useStableInitialZoom() {
+export function useStableInitialZoom(storageKey) {
   const editor = useDocxEditor()
+  const zoom = useZoom()
+  const liveRef = React.useRef(false)
+
   React.useEffect(() => {
+    liveRef.current = false
     if (!editor) return undefined
-    const frame = requestAnimationFrame(() => {
+    let cancelled = false
+    let firstFrame = null
+    let secondFrame = null
+    firstFrame = requestAnimationFrame(() => {
+      if (cancelled) return
+      const stored = readStoredZoom(storageKey)
+      if (stored !== null) {
+        let applied = false
+        try {
+          const result = editor.setZoom(stored)
+          applied = result ? result.ok !== false : true
+        } catch {
+          applied = false
+        }
+        if (applied) {
+          secondFrame = requestAnimationFrame(() => {
+            if (!cancelled) liveRef.current = true
+          })
+          return
+        }
+      }
       const fit = editor.getZoom()
       if (Number.isFinite(fit) && fit > 0) editor.setZoom(fit)
+      secondFrame = requestAnimationFrame(() => {
+        if (!cancelled) liveRef.current = true
+      })
     })
-    return () => cancelAnimationFrame(frame)
-  }, [editor])
+    return () => {
+      cancelled = true
+      if (firstFrame !== null) cancelAnimationFrame(firstFrame)
+      if (secondFrame !== null) cancelAnimationFrame(secondFrame)
+      liveRef.current = false
+    }
+  }, [editor, storageKey])
+
+  // Persist every user zoom change, including the keyboard shortcuts handled
+  // by DOCX Editor's Viewport. The two-frame arming above keeps the initial
+  // auto-fit from being written back before a restored value settles.
+  React.useEffect(() => {
+    if (!editor || !liveRef.current) return
+    if (!Number.isFinite(zoom.zoom) || zoom.zoom < 0.1 || zoom.zoom > 5) return
+    writeStoredZoom(storageKey, zoom.zoom)
+  }, [editor, storageKey, zoom.zoom])
 }
 
-/** Bottom-right zoom pill: fit width, zoom out, percentage (reset to 100%), zoom in. */
+/**
+ * Bottom-right zoom pill: fit width, zoom out, percentage (reset to 100%), zoom in.
+ * @param {{ locale: string | undefined }} props - UI locale.
+ */
 export function ZoomControl({ locale }) {
   const labels = String(locale || 'zh').toLowerCase().startsWith('zh') ? LABELS.zh : LABELS.en
   const editor = useDocxEditor()

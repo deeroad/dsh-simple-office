@@ -13,6 +13,7 @@ import editorCss from '@docx-editor.dev/core/styles/editor.css'
 import { createFontSource } from '@docx-editor.dev/core/editor'
 import { MinimalMenubar, ZoomControl, useStableInitialZoom } from './menubar.jsx'
 import { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
+import { readStoredScroll, writeStoredScroll } from './view-state.js'
 
 /** One stable empty font list until the reader registers a local font. */
 const EMPTY_FONTS = []
@@ -77,9 +78,100 @@ function SelectionWatcher({ onSelectionChange }) {
   return null
 }
 
-/** Pin the initial fit-to-width scale once; later changes are user-driven only. */
-function ZoomInitializer() {
-  useStableInitialZoom()
+/** Restore the saved zoom, or pin the initial fit-to-width scale once. */
+function ZoomInitializer({ storageKey }) {
+  useStableInitialZoom(storageKey)
+  return null
+}
+
+/**
+ * Remember the DOCX viewport's scroll offset and restore it after the editor
+ * has painted its pages. The key covers host and document path so an automatic
+ * reload, tab remount, or page refresh keeps the reader's place.
+ * @param {{ hostRef: { current: HTMLElement | null }, storageKey: string }} props - Editor host element ref and document key.
+ */
+function ViewPositionKeeper({ hostRef, storageKey }) {
+  const editor = useDocxEditor()
+  React.useEffect(() => {
+    if (!editor || typeof storageKey !== 'string' || storageKey === '') return undefined
+    const host = hostRef.current
+    if (host === null) return undefined
+    const scroller = host.querySelector('.docx-editor__scroll-container')
+    if (scroller === null) return undefined
+
+    const stored = readStoredScroll(storageKey)
+    let disposed = false
+    let ready = false
+    let last = stored
+    let tries = 0
+    let settleFrames = 0
+    let frame = null
+    let saveTimer = null
+
+    const writeNow = () => {
+      if (saveTimer !== null) {
+        clearTimeout(saveTimer)
+        saveTimer = null
+      }
+      if (last !== null) writeStoredScroll(storageKey, last)
+    }
+
+    const flushCurrent = () => {
+      if (!ready) return
+      last = { top: scroller.scrollTop, left: scroller.scrollLeft }
+      writeNow()
+    }
+
+    const onScroll = () => {
+      if (!ready) return
+      last = { top: scroller.scrollTop, left: scroller.scrollLeft }
+      if (saveTimer !== null) return
+      saveTimer = setTimeout(() => {
+        saveTimer = null
+        if (!disposed) writeNow()
+      }, 160)
+    }
+
+    const waitForLayout = () => {
+      if (disposed) return
+      if (!scroller.isConnected) return
+      if (scroller.querySelector('.docx-page') === null) {
+        if (tries >= 600) return
+        tries += 1
+        frame = requestAnimationFrame(waitForLayout)
+        return
+      }
+      if (settleFrames < 2) {
+        settleFrames += 1
+        frame = requestAnimationFrame(waitForLayout)
+        return
+      }
+      if (stored !== null) {
+        const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+        const maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+        scroller.scrollTop = Math.min(stored.top, maxTop)
+        scroller.scrollLeft = Math.min(stored.left, maxLeft)
+      }
+      last = { top: scroller.scrollTop, left: scroller.scrollLeft }
+      ready = true
+    }
+
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    frame = requestAnimationFrame(waitForLayout)
+    const onPageHide = () => { flushCurrent() }
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('beforeunload', onPageHide)
+
+    return () => {
+      disposed = true
+      if (frame !== null) cancelAnimationFrame(frame)
+      if (saveTimer !== null) clearTimeout(saveTimer)
+      scroller.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('beforeunload', onPageHide)
+      if (ready) writeStoredScroll(storageKey, last)
+    }
+  }, [editor, hostRef, storageKey])
   return null
 }
 
@@ -99,13 +191,15 @@ function ZoomInitializer() {
  *   onSelectionChange: (editor: unknown) => void,
  *   onSave: () => void,
  *   canSave: boolean,
+ *   viewStateKey: string,
  * }} props - Document bytes, host appearance/locale, and editor lifecycle callbacks.
  */
-export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, onSave, canSave }) {
+export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, onSave, canSave, viewStateKey }) {
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
   const [registeredFonts, setRegisteredFonts] = React.useState([])
+  const hostRef = React.useRef(null)
   const registeredFamilies = React.useMemo(() => {
     const seen = new Set()
     const families = []
@@ -166,7 +260,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
   return (
     <>
       <style data-dsh-simple-office="docx-editor">{editorCss}</style>
-      <div className="dsh-simple-office-editor-host">
+      <div ref={hostRef} className="dsh-simple-office-editor-host">
         <LocaleProvider i18n={catalog}>
           <DocxEditor.Root
             document={bytes}
@@ -186,13 +280,14 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
               registeredFamilies={registeredFamilies}
             />
             <SelectionWatcher onSelectionChange={onSelectionChange} />
-            <ZoomInitializer />
+            <ZoomInitializer storageKey={viewStateKey} />
             <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
               <DocxEditor.Content />
               <DocxEditor.HyperLink />
               <DocxEditor.ContextMenu />
             </DocxEditor.Viewport>
             <DocxEditor.OpenFailure />
+            <ViewPositionKeeper hostRef={hostRef} storageKey={viewStateKey} />
             <ZoomControl locale={locale} />
           </DocxEditor.Root>
         </LocaleProvider>
@@ -202,3 +297,4 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
 }
 
 export { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
+export { readStoredScroll, readStoredZoom, writeStoredScroll, writeStoredZoom } from './view-state.js'

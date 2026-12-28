@@ -37,6 +37,7 @@
 - 选区引用格式在 payload 中带 `format` 版本；不兼容地改动字段或偏移约定时，要提升该格式版本并同步更新文档与测试。
 - DSH 发送消息时只保留引用原文，输入框的 `QuoteSummary` 不会随消息保存；聊天记录中的选区摘要由 `simpleOfficeSelection` user-text 规则加 `conversation.user.text.node` 渲染器从 `[marker]` 和 JSON 重建。修改 `formatSelectionQuote` 或 payload 字段时，要同步更新解析、渲染、`scripts/smoke.mjs` 和 `docs/DESIGN.md`。
 - DSH 0.4 起 `workspaceFiles` 的调用参数为 `(sessionId, { path, hostId? }, …)`，关联服务注入键为 `remote:workspaceFiles`；读取与 `stat` 必须传 WorkspaceLocation。保存路由只支持本地文件系统，带 `hostId` 的远程文件要明确拒绝，不能退回成本地同名路径。
+- 缩放比例和文档滚动位置按文档的 host + 路径保存在当前浏览器 `localStorage`（`dsh-simple-office:zoom:v1:` / `dsh-simple-office:scroll:v1:`）。首次打开仍固定自动适应宽度；初始恢复完成后才启用缩放写入，避免覆盖已保存值。滚动恢复要等页面渲染后执行，并在卸载、`pagehide` 和 `beforeunload` 前保存；视图状态不能触发文档 dirty 或保存，也不能写进 DOCX。
 
 ## 文档入口
 

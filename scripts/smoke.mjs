@@ -201,6 +201,19 @@ assert.deepEqual(
   { ...plugin.workspaceLocationOf({ path: '/remote/report.docx', hostId: 'ssh-1' }) },
   { hostId: 'ssh-1', path: '/remote/report.docx' },
 )
+assert.equal(
+  plugin.viewStateKeyFor({ sessionId: 's1', path: '/sdcard/Dev/report.docx' }),
+  JSON.stringify([null, '/sdcard/Dev/report.docx']),
+)
+assert.equal(
+  plugin.viewStateKeyFor({ sessionId: 's1', path: '/remote/report.docx', hostId: 'ssh-1' }),
+  JSON.stringify(['ssh-1', '/remote/report.docx']),
+)
+assert.equal(
+  plugin.viewStateKeyFor({ sessionId: 's1', path: 'notes/report.docx' }),
+  JSON.stringify([null, 's1', 'notes/report.docx']),
+)
+assert.equal(plugin.viewStateKeyFor(null), '')
 
 {
   const longNote = `修改的内容用绿色文字，并且补充：${'这是一段很长的备注，'.repeat(20)}结尾。`
@@ -561,6 +574,13 @@ assert.equal(plugin.formatFileMentionForPath(''), null)
 // rendering React or pretending to be a browser.
 const chunkCode = await readFile(path.join(root, 'client.docx.js'), 'utf8')
 let chunkLoaded
+const viewStateStorage = new Map()
+const fakeLocalStorage = {
+  getItem: key => (viewStateStorage.has(key) ? viewStateStorage.get(key) : null),
+  setItem: (key, value) => { viewStateStorage.set(key, String(value)) },
+  removeItem: key => { viewStateStorage.delete(key) },
+  clear: () => { viewStateStorage.clear() },
+}
 const chunkSandbox = {
   window: { __ModuleLoader__: { load(registration) { chunkLoaded = registration } } },
   console,
@@ -579,6 +599,7 @@ const chunkSandbox = {
   crypto,
   atob,
   btoa,
+  localStorage: fakeLocalStorage,
 }
 vm.runInNewContext(chunkCode, chunkSandbox, { filename: 'client.docx.js' })
 assert.ok(chunkLoaded, 'client.docx.js did not call window.__ModuleLoader__.load')
@@ -588,6 +609,24 @@ const chunkExports = chunkLoaded.factory(require)
 assert.equal(typeof chunkExports.DocxEditorBody, 'function')
 assert.equal(typeof chunkExports.readTrueTypeMetadata, 'function')
 assert.equal(typeof chunkExports.mergeFontSources, 'function')
+assert.equal(typeof chunkExports.readStoredZoom, 'function')
+assert.equal(typeof chunkExports.writeStoredZoom, 'function')
+assert.equal(typeof chunkExports.readStoredScroll, 'function')
+assert.equal(typeof chunkExports.writeStoredScroll, 'function')
+
+chunkExports.writeStoredZoom('doc-a', 1.5)
+assert.equal(chunkExports.readStoredZoom('doc-a'), 1.5)
+chunkExports.writeStoredZoom('doc-a', 99)
+assert.equal(chunkExports.readStoredZoom('doc-a'), 1.5, 'out-of-range zoom overwrote the stored scale')
+chunkExports.writeStoredZoom('doc-a', 1.75)
+assert.equal(chunkExports.readStoredZoom('doc-a'), 1.75)
+chunkExports.writeStoredScroll('doc-a', { top: 1234.5, left: 12 })
+assert.deepEqual(JSON.parse(JSON.stringify(chunkExports.readStoredScroll('doc-a'))), { top: 1234.5, left: 12 })
+chunkExports.writeStoredScroll('doc-a', { top: -1, left: 0 })
+assert.deepEqual(JSON.parse(JSON.stringify(chunkExports.readStoredScroll('doc-a'))), { top: 1234.5, left: 12 })
+assert.equal(chunkExports.readStoredZoom('missing'), null)
+assert.equal(chunkExports.readStoredScroll('missing'), null)
+assert.equal(chunkExports.readStoredZoom(''), null)
 
 function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false, nameId = 16, names = [] }) {
   const nameRecords = [{ family, nameId }, ...names].map(entry => {

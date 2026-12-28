@@ -164,6 +164,23 @@ export function workspaceLocationOf(file) {
     : { hostId: file.hostId, path: file.path }
 }
 
+/**
+ * Build a stable browser-storage key for one document's view state. Absolute
+ * paths share view state across Sessions for the same file; relative paths are
+ * scoped to their Session because they resolve against different roots.
+ * @param {{ sessionId: string, path: string, hostId?: string } | null} file - Parsed session file address.
+ * @returns {string} Storage key, or an empty string when no document is addressed.
+ */
+export function viewStateKeyFor(file) {
+  if (!file || typeof file.path !== 'string' || file.path === '') return ''
+  const absolute = file.path.startsWith('/')
+    || /^[A-Za-z]:[\\/]/u.test(file.path)
+    || file.path.startsWith('\\\\')
+  return JSON.stringify(absolute
+    ? [file.hostId ?? null, file.path]
+    : [file.hostId ?? null, file.sessionId, file.path])
+}
+
 /** Opaque per-open-document id; the path and file_version remain the durable locators. */
 function makeFileId() {
   try {
@@ -733,6 +750,7 @@ export function apply(ctx) {
     }, [injectedT])
 
     const file = React.useMemo(() => parseSessionFileAddress(resourceAddress), [resourceAddress])
+    const viewStateKey = React.useMemo(() => viewStateKeyFor(file), [file])
     const selectionOwnerId = React.useId()
     const selectionContextRef = React.useRef({})
     selectionContextRef.current = {
@@ -1267,6 +1285,7 @@ export function apply(ctx) {
             onSelectionChange={publishSelection}
             onSave={handleEditorSave}
             canSave={canSave}
+            viewStateKey={viewStateKey}
           />
         </EditorErrorBoundary>
       )
