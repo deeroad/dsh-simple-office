@@ -616,6 +616,7 @@ assert.equal(typeof chunkExports.writeStoredZoom, 'function')
 assert.equal(typeof chunkExports.readStoredScroll, 'function')
 assert.equal(typeof chunkExports.writeStoredScroll, 'function')
 assert.equal(typeof chunkExports.applyFontFamilyToSelection, 'function')
+assert.equal(typeof chunkExports.computeQuickLayout, 'function')
 
 chunkExports.writeStoredZoom('doc-a', 1.5)
 assert.equal(chunkExports.readStoredZoom('doc-a'), 1.5)
@@ -828,6 +829,29 @@ assert.deepEqual(
     true,
   )
   assert.equal(fallback, 'Arial')
+}
+{
+  const input = {
+    historyWidths: [26, 26, 26, 26],
+    formatWidths: [26, 26, 26, 26],
+    fixedWidths: [100, 50],
+    toggleWidth: 26,
+    separatorWidth: 1,
+  }
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(chunkExports.computeQuickLayout({ ...input, available: 400 }))),
+    { visibleCount: 8, showToggle: false, width: 379 },
+  )
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(chunkExports.computeQuickLayout({ ...input, available: 330 }))),
+    { visibleCount: 5, showToggle: true, width: 323 },
+    'the visible icon prefix must reserve space for the overflow toggle',
+  )
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(chunkExports.computeQuickLayout({ ...input, available: 185 }))),
+    { visibleCount: 0, showToggle: true, width: 180 },
+    'a hidden history prefix must not leave a stray separator',
+  )
 }
 
 // The shaper chunk uses top-level await and initializes HarfBuzz when its async

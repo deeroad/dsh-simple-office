@@ -1,56 +1,64 @@
 /**
- * A compact, single-row formatting bar for the right sidebar.
+ * A compact formatting bar for the right sidebar.
  *
- * Order and visual language follow the requested minimal ribbon: 菜单 ▼ | undo redo
- * painter clear | font size B highlight font color | ⋯ 更多. Menu icons are
- * adapted from Microsoft Fluent UI System Icons 1.1.348 (MIT); see THIRD_PARTY_NOTICES.md.
+ * The top-left 菜单 controls the insert hierarchy; the rest is a responsive row of
+ * quick controls. Quick icons that do not fit move behind a "..." toggle and wrap
+ * into a row beneath the quick icons when expanded. Menu icons are adapted from
+ * Microsoft Fluent UI System Icons 1.1.348 (MIT); see THIRD_PARTY_NOTICES.md.
  * All editor commands go through DOCX Editor's command hooks so active/disabled
  * states and execution stay in sync with the document.
  */
 import * as React from 'react'
 import {
+  ImageInsertTrigger,
   useDocxEditor,
   useEditorCommand,
   useEditorValueCommand,
   useFontFamily,
-  useParagraphStyle,
   useZoom,
 } from '@docx-editor.dev/react'
 import { readStoredZoom, writeStoredZoom } from './view-state.js'
 
 const LABELS = {
   zh: {
-    menu: '菜单', insert: '插入', more: '更多',
-    save: '保存', print: '打印', pageSetup: '页面设置', fontManager: '字体管理...', selectAll: '全选',
+    menu: '菜单', insert: '插入', back: '返回', fontManager: '字体管理...',
     undo: '撤销', redo: '重做', clear: '清除格式', painter: '格式刷',
-    image: '图片', table: '表格', pageBreak: '分页符', sectionBreak: '分节符',
-    pageNumbers: '页码', header: '页眉', footer: '页脚', bookmark: '书签',
-    hyperlink: '超链接', toc: '目录', footnote: '脚注', endnote: '尾注', textBox: '文本框',
+    image: '图片', table: '表格', chart: '图表', textBox: '文本框',
+    breaks: '分页与分节', pageBreak: '分页符',
+    sectionBreakNextPage: '下一页分节符', sectionBreakContinuous: '连续分节符',
+    pageNumbers: '页码', pageNumber: '当前页码', totalPages: '总页数',
+    pageXofY: '第 X 页，共 Y 页', sectionPages: '本节页数',
+    header: '页眉', footer: '页脚', bookmark: '书签',
+    hyperlink: '超链接', toc: '目录', footnote: '脚注', endnote: '尾注',
     bold: '加粗', italic: '倾斜', underline: '下划线', strike: '删除线',
-    superscript: '上标', subscript: '下标', highlight: '底纹颜色', fontColor: '字体颜色',
+    highlight: '底纹颜色', fontColor: '字体颜色',
     alignLeft: '左对齐', alignCenter: '居中', alignRight: '右对齐', alignJustify: '两端对齐',
-    bulletList: '项目符号', numberedList: '编号', decreaseIndent: '减少缩进', increaseIndent: '增加缩进',
-    lineSpacing: '行距', paragraph: '段落', normal: '正文',
-    textStyle: '文字样式', alignmentGroup: '对齐', listGroup: '列表',
-    fontFamily: '字体', fontSize: '字号', paragraphStyle: '段落样式',
-    none: '无', noColor: '无颜色', automatic: '自动', themeColors: '主题颜色', standardColors: '标准颜色',
+    chartColumn: '柱形图', chartBar: '条形图', chartLine: '折线图', chartPie: '饼图',
+    chartDoughnut: '圆环图', chartArea: '面积图', chartRadar: '雷达图', chartScatter: '散点图',
+    fontFamily: '字体', fontSize: '字号',
+    noColor: '无颜色', automatic: '自动',
+    showHidden: '显示隐藏的快捷图标', hideHidden: '收起隐藏的快捷图标',
     goTo: '定位到书签', refreshToc: '更新目录',
+    fit: '适应宽度', zoomIn: '放大', zoomOut: '缩小', resetZoom: '恢复 100%',
   },
   en: {
-    menu: 'Menu', insert: 'Insert', more: 'More',
-    save: 'Save', print: 'Print', pageSetup: 'Page setup', fontManager: 'Font manager...', selectAll: 'Select all',
+    menu: 'Menu', insert: 'Insert', back: 'Back', fontManager: 'Font manager...',
     undo: 'Undo', redo: 'Redo', clear: 'Clear formatting', painter: 'Format painter',
-    image: 'Image', table: 'Table', pageBreak: 'Page break', sectionBreak: 'Section break',
-    pageNumbers: 'Page numbers', header: 'Header', footer: 'Footer', bookmark: 'Bookmark',
-    hyperlink: 'Link', toc: 'Table of contents', footnote: 'Footnote', endnote: 'Endnote', textBox: 'Text box',
+    image: 'Image', table: 'Table', chart: 'Chart', textBox: 'Text box',
+    breaks: 'Breaks', pageBreak: 'Page break',
+    sectionBreakNextPage: 'Section break (next page)', sectionBreakContinuous: 'Section break (continuous)',
+    pageNumbers: 'Page numbers', pageNumber: 'Current page', totalPages: 'Total pages',
+    pageXofY: 'Page X of Y', sectionPages: 'Section pages',
+    header: 'Header', footer: 'Footer', bookmark: 'Bookmark',
+    hyperlink: 'Link', toc: 'Table of contents', footnote: 'Footnote', endnote: 'Endnote',
     bold: 'Bold', italic: 'Italic', underline: 'Underline', strike: 'Strikethrough',
-    superscript: 'Superscript', subscript: 'Subscript', highlight: 'Highlight color', fontColor: 'Font color',
+    highlight: 'Highlight color', fontColor: 'Font color',
     alignLeft: 'Align left', alignCenter: 'Center', alignRight: 'Align right', alignJustify: 'Justify',
-    bulletList: 'Bullets', numberedList: 'Numbering', decreaseIndent: 'Decrease indent', increaseIndent: 'Increase indent',
-    lineSpacing: 'Line spacing', paragraph: 'Paragraph', normal: 'Normal',
-    textStyle: 'Text style', alignmentGroup: 'Alignment', listGroup: 'Lists',
-    fontFamily: 'Font', fontSize: 'Size', paragraphStyle: 'Style',
-    none: 'None', noColor: 'No color', automatic: 'Automatic', themeColors: 'Theme colors', standardColors: 'Standard colors',
+    chartColumn: 'Column chart', chartBar: 'Bar chart', chartLine: 'Line chart', chartPie: 'Pie chart',
+    chartDoughnut: 'Doughnut chart', chartArea: 'Area chart', chartRadar: 'Radar chart', chartScatter: 'Scatter chart',
+    fontFamily: 'Font', fontSize: 'Size',
+    noColor: 'No color', automatic: 'Automatic',
+    showHidden: 'Show hidden quick icons', hideHidden: 'Hide quick icons',
     goTo: 'Go to bookmark', refreshToc: 'Refresh TOC',
     fit: 'Fit width', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetZoom: 'Reset to 100%',
   },
@@ -74,11 +82,121 @@ const FONT_COLORS = [
   ['000000', '#000000'], ['595959', '#595959'], ['808080', '#808080'], ['BFBFBF', '#bfbfbf'],
 ]
 
+/** Quick controls in display order. Only icons may move into the overflow row. */
+const QUICK_HISTORY_SPECS = [
+  { id: 'undo', kind: 'command', slot: 'history.undo', labelKey: 'undo', iconKey: 'undo' },
+  { id: 'redo', kind: 'command', slot: 'history.redo', labelKey: 'redo', iconKey: 'redo' },
+  { id: 'painter', kind: 'command', slot: 'format.painter', labelKey: 'painter', iconKey: 'painter' },
+  { id: 'clear', kind: 'command', slot: 'format.clear', labelKey: 'clear', iconKey: 'clear' },
+]
+
+const QUICK_FORMAT_SPECS = [
+  { id: 'bold', kind: 'command', slot: 'text.bold', labelKey: 'bold', iconKey: 'bold' },
+  {
+    id: 'highlight', kind: 'color', slot: 'text.highlight', labelKey: 'highlight', iconKey: 'highlight',
+    colors: HIGHLIGHT_COLORS, clearValue: 'none', clearLabelKey: 'noColor', defaultValue: 'yellow',
+  },
+  {
+    id: 'fontColor', kind: 'color', slot: 'text.color', labelKey: 'fontColor', iconKey: 'fontColor',
+    colors: FONT_COLORS, clearValue: 'auto', clearLabelKey: 'automatic', defaultValue: 'FF0000',
+  },
+  { id: 'italic', kind: 'command', slot: 'text.italic', labelKey: 'italic', iconKey: 'italic' },
+  { id: 'underline', kind: 'command', slot: 'text.underline', labelKey: 'underline', iconKey: 'underline' },
+  { id: 'strike', kind: 'command', slot: 'text.strike', labelKey: 'strike', iconKey: 'strike' },
+  { id: 'alignLeft', kind: 'command', slot: 'alignment.left', labelKey: 'alignLeft', iconKey: 'alignLeft' },
+  { id: 'alignCenter', kind: 'command', slot: 'alignment.center', labelKey: 'alignCenter', iconKey: 'alignCenter' },
+  { id: 'alignRight', kind: 'command', slot: 'alignment.right', labelKey: 'alignRight', iconKey: 'alignRight' },
+  { id: 'alignJustify', kind: 'command', slot: 'alignment.justify', labelKey: 'alignJustify', iconKey: 'alignJustify' },
+]
+
+const QUICK_ICON_SPECS = [...QUICK_HISTORY_SPECS, ...QUICK_FORMAT_SPECS]
+const QUICK_HISTORY_COUNT = QUICK_HISTORY_SPECS.length
+const QUICK_ICON_COUNT = QUICK_ICON_SPECS.length
+
+const INSERT_CHART_ITEMS = [
+  ['columnClustered', 'chartColumn'],
+  ['barClustered', 'chartBar'],
+  ['line', 'chartLine'],
+  ['area', 'chartArea'],
+  ['pie', 'chartPie'],
+  ['doughnut', 'chartDoughnut'],
+  ['radar', 'chartRadar'],
+  ['scatter', 'chartScatter'],
+].map(([chartType, labelKey]) => ({
+  labelKey,
+  command: { type: 'insertChart', chartType },
+}))
+
+const INSERT_PAGE_FIELD_ITEMS = [
+  ['pageNumber', 'PAGE'],
+  ['totalPages', 'NUMPAGES'],
+  ['pageXofY', 'PAGE_X_OF_Y'],
+  ['sectionPages', 'SECTIONPAGES'],
+].map(([labelKey, field]) => ({
+  labelKey,
+  command: { type: 'insertPageField', field },
+}))
+
+const INSERT_BREAK_ITEMS = [
+  { labelKey: 'pageBreak', slot: 'insert.pageBreak' },
+  { labelKey: 'sectionBreakNextPage', slot: 'insert.sectionBreakNextPage' },
+  { labelKey: 'sectionBreakContinuous', slot: 'insert.sectionBreakContinuous' },
+]
+const INSERT_TABLE_PROBE = { type: 'insertTable', rows: 1, cols: 1 }
+
 const CloseMenuContext = React.createContext(() => {})
-const SELECT_ALL_COMMAND = { type: 'selectAll' }
-const INCREASE_FONT_COMMAND = { type: 'increaseFontSize' }
-const DECREASE_FONT_COMMAND = { type: 'decreaseFontSize' }
+const QUICK_ICON_GAP = 2
 const LAST_COLOR_PREFIX = 'dsh-simple-office:last-color:'
+
+/**
+ * Choose the largest prefix of quick icons that fits next to the fixed font and
+ * size controls, reserving the final slot for the overflow toggle when needed.
+ * @param {{
+ *   available: number,
+ *   historyWidths: readonly number[],
+ *   formatWidths: readonly number[],
+ *   fixedWidths: readonly number[],
+ *   toggleWidth: number,
+ *   separatorWidth: number,
+ *   gap?: number,
+ * }} input - Measured widths in CSS pixels.
+ * @returns {{ visibleCount: number, showToggle: boolean, width: number }} The prefix that fits.
+ */
+export function computeQuickLayout({
+  available,
+  historyWidths,
+  formatWidths,
+  fixedWidths,
+  toggleWidth,
+  separatorWidth,
+  gap = QUICK_ICON_GAP,
+}) {
+  const totalIcons = historyWidths.length + formatWidths.length
+  const layoutFor = (iconCount) => {
+    const historyCount = Math.min(iconCount, historyWidths.length)
+    const formatCount = Math.max(0, iconCount - historyWidths.length)
+    const widths = [
+      ...historyWidths.slice(0, historyCount),
+      ...(historyCount > 0 ? [separatorWidth] : []),
+      ...fixedWidths,
+      ...formatWidths.slice(0, formatCount),
+      ...(iconCount < totalIcons ? [toggleWidth] : []),
+    ]
+    const width = widths.reduce((sum, value) => sum + value, 0)
+      + Math.max(0, widths.length - 1) * gap
+    return { width, showToggle: iconCount < totalIcons }
+  }
+  if (!Number.isFinite(available) || available <= 0) {
+    const layout = layoutFor(totalIcons)
+    return { visibleCount: totalIcons, ...layout }
+  }
+  for (let iconCount = totalIcons; iconCount >= 0; iconCount -= 1) {
+    const layout = layoutFor(iconCount)
+    if (layout.width <= available) return { visibleCount: iconCount, ...layout }
+  }
+  const fallback = layoutFor(0)
+  return { visibleCount: 0, ...fallback }
+}
 
 function readStoredColor(slot, colors, clearValue, fallback) {
   try {
@@ -139,6 +257,14 @@ const ICONS = {
   painter: <FluentIcon><path d="M5.5 2a.5.5 0 0 0-.5.5V11c0 1.1.9 2 2 2h1v3a2 2 0 1 0 4 0v-3h1a2 2 0 0 0 2-2V2.5a.5.5 0 0 0-.5-.5zm.5 8h8v1a1 1 0 0 1-1 1h-1.5a.5.5 0 0 0-.5.5V16a1 1 0 1 1-2 0v-3.5a.5.5 0 0 0-.5-.5H7a1 1 0 0 1-1-1zm8-1H6V3h4v1.5a.5.5 0 0 0 1 0V3h1v2.5a.5.5 0 0 0 1 0V3h1z" /></FluentIcon>,
   highlight: <FluentIcon><path d="M3.5 2c.28 0 .5.22.5.5v4c0 .28.22.5.5.5h11a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 1 0v4c0 .65-.42 1.2-1 1.41V9a2 2 0 0 1-2 2v2.07a2 2 0 0 1-1.1 1.8l-6.18 3.08A.5.5 0 0 1 6 17.5V11a2 2 0 0 1-2-2V7.91c-.58-.2-1-.76-1-1.41v-4c0-.28.22-.5.5-.5M5 8v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8zm2 3v5.7l5.45-2.73a1 1 0 0 0 .55-.9V11z" /></FluentIcon>,
   bold: <FluentIcon><path d="M5.5 4.25C5.5 3.56 6.06 3 6.75 3h3.5a4 4 0 0 1 3.17 6.44c.9.7 1.58 1.8 1.58 3.31A4.23 4.23 0 0 1 10.75 17h-4c-.69 0-1.25-.56-1.25-1.25zM8 11v3.5h2.75c.81 0 1.75-.62 1.75-1.75S11.56 11 10.75 11zm0-2.5h2.25a1.5 1.5 0 1 0 0-3H8z" /></FluentIcon>,
+  italic: <FluentIcon><path d="M16 3C16.2761 3 16.5 3.22386 16.5 3.5C16.5 3.77614 16.2761 4 16 4H12.843L8.227 16H11.5C11.7761 16 12 16.2239 12 16.5C12 16.7761 11.7761 17 11.5 17H4C3.72386 17 3.5 16.7761 3.5 16.5C3.5 16.2239 3.72386 16 4 16H7.156L11.771 4H8.5C8.22386 4 8 3.77614 8 3.5C8 3.22386 8.22386 3 8.5 3H16Z" /></FluentIcon>,
+  underline: <FluentIcon><path d="M6 3.5C6 3.22386 5.77614 3 5.5 3C5.22386 3 5 3.22386 5 3.5V9.95455C5 12.7363 7.23385 15 10 15C12.7661 15 15 12.7363 15 9.95455V3.5C15 3.22386 14.7761 3 14.5 3C14.2239 3 14 3.22386 14 3.5V9.95455C14 12.1935 12.2044 14 10 14C7.79559 14 6 12.1935 6 9.95455V3.5ZM5 16.5C5 16.2239 5.22386 16 5.5 16H14.5C14.7761 16 15 16.2239 15 16.5C15 16.7761 14.7761 17 14.5 17H5.5C5.22386 17 5 16.7761 5 16.5Z" /></FluentIcon>,
+  strike: <FluentIcon><path d="M6.52795 4.0264C7.42823 3.40313 8.65353 3 10.0001 3C12.6884 3 14.3259 4.43446 14.9001 5.2C15.0657 5.42091 15.021 5.73431 14.8001 5.9C14.5791 6.06569 14.2657 6.02091 14.1001 5.8C13.6742 5.23221 12.3117 4 10.0001 4C8.84657 4 7.82188 4.34687 7.09716 4.8486C6.35928 5.35944 6.00005 5.9758 6.00005 6.5C6.00005 7.40887 6.43221 7.98368 7.16703 8.43273C7.5285 8.65363 7.95091 8.83593 8.4155 9H6.23017C5.49804 8.43014 5.00005 7.63702 5.00005 6.5C5.00005 5.5242 5.64083 4.64056 6.52795 4.0264ZM16.5 10C16.7761 10 17 10.2239 17 10.5C17 10.7761 16.7761 11 16.5 11H13.7699C14.5021 11.5699 15.0001 12.363 15.0001 13.5C15.0001 14.7277 14.2789 15.6202 13.3235 16.1812C12.3776 16.7366 11.1598 17 10.0001 17C8.87386 17 7.92209 16.8723 7.10718 16.5218C6.27999 16.166 5.63015 15.5965 5.08403 14.7774C4.93085 14.5476 4.99294 14.2372 5.2227 14.084C5.45247 13.9308 5.7629 13.9929 5.91608 14.2226C6.36995 14.9035 6.87636 15.334 7.5023 15.6032C8.14051 15.8777 8.93875 16 10.0001 16C11.0278 16 12.0601 15.7634 12.8172 15.3188C13.5649 14.8798 14.0001 14.2723 14.0001 13.5C14.0001 12.5911 13.5679 12.0163 12.8331 11.5673C12.4716 11.3464 12.0492 11.1641 11.5846 11H3.5C3.22386 11 3 10.7761 3 10.5C3 10.2239 3.22386 10 3.5 10H16.5Z" /></FluentIcon>,
+  alignLeft: <FluentIcon><path d="M2 4.5C2 4.22386 2.22386 4 2.5 4H13.5C13.7761 4 14 4.22386 14 4.5C14 4.77614 13.7761 5 13.5 5H2.5C2.22386 5 2 4.77614 2 4.5ZM2 9.5C2 9.22386 2.22386 9 2.5 9H17.5C17.7761 9 18 9.22386 18 9.5C18 9.77614 17.7761 10 17.5 10H2.5C2.22386 10 2 9.77614 2 9.5ZM2.5 14C2.22386 14 2 14.2239 2 14.5C2 14.7761 2.22386 15 2.5 15H11.5C11.7761 15 12 14.7761 12 14.5C12 14.2239 11.7761 14 11.5 14H2.5Z" /></FluentIcon>,
+  alignCenter: <FluentIcon><path d="M4 4.5C4 4.22386 4.22386 4 4.5 4H15.5C15.7761 4 16 4.22386 16 4.5C16 4.77614 15.7761 5 15.5 5H4.5C4.22386 5 4 4.77614 4 4.5ZM2 9.5C2 9.22386 2.22386 9 2.5 9H17.5C17.7761 9 18 9.22386 18 9.5C18 9.77614 17.7761 10 17.5 10H2.5C2.22386 10 2 9.77614 2 9.5ZM6.5 14C6.22386 14 6 14.2239 6 14.5C6 14.7761 6.22386 15 6.5 15H13.5C13.7761 15 14 14.7761 14 14.5C14 14.2239 13.7761 14 13.5 14H6.5Z" /></FluentIcon>,
+  alignRight: <FluentIcon><path d="M6 4.5C6 4.22386 6.22386 4 6.5 4H17.5C17.7761 4 18 4.22386 18 4.5C18 4.77614 17.7761 5 17.5 5H6.5C6.22386 5 6 4.77614 6 4.5ZM2 9.5C2 9.22386 2.22386 9 2.5 9H17.5C17.7761 9 18 9.22386 18 9.5C18 9.77614 17.7761 10 17.5 10H2.5C2.22386 10 2 9.77614 2 9.5ZM9.5 14C9.22386 14 9 14.2239 9 14.5C9 14.7761 9.22386 15 9.5 15H17.5C17.7761 15 18 14.7761 18 14.5C18 14.2239 17.7761 14 17.5 14H9.5Z" /></FluentIcon>,
+  alignJustify: <FluentIcon><path d="M2 4.5C2 4.22386 2.22386 4 2.5 4H17.5C17.7761 4 18 4.22386 18 4.5C18 4.77614 17.7761 5 17.5 5H2.5C2.22386 5 2 4.77614 2 4.5ZM2 9.5C2 9.22386 2.22386 9 2.5 9H17.5C17.7761 9 18 9.22386 18 9.5C18 9.77614 17.7761 10 17.5 10H2.5C2.22386 10 2 9.77614 2 9.5ZM2.5 14C2.22386 14 2 14.2239 2 14.5C2 14.7761 2.22386 15 2.5 15H17.5C17.7761 15 18 14.7761 18 14.5C18 14.2239 17.7761 14 17.5 14H2.5Z" /></FluentIcon>,
+  fontColor: <span className="dsh-so-glyph dsh-so-glyph--color" aria-hidden="true">A</span>,
   more: <FluentIcon><path d="M6.25 10a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0m5 0a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0M15 11.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5" /></FluentIcon>,
   chevron: <FluentIcon><path d="M15.85 7.65c.2.2.2.5 0 .7l-5.46 5.49a.55.55 0 0 1-.78 0L4.15 8.35a.5.5 0 1 1 .7-.7L10 12.8l5.15-5.16c.2-.2.5-.2.7 0" /></FluentIcon>,
   fit: <Icon className="dsh-so-icon"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" /></Icon>,
@@ -172,6 +298,7 @@ function Dropdown({ label, icon, children, align = 'start', className = '' }) {
       <button
         type="button"
         className={`dsh-so-trigger${open ? ' is-open' : ''}`}
+        aria-label={label || undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         onMouseDown={noopMouseDown}
@@ -256,6 +383,329 @@ function MenuGroup({ label, children }) {
 
 function MenuSeparator() {
   return <div className="dsh-so-separator" role="separator" />
+}
+
+function MenuNavRow({ label, onSelect }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="dsh-so-row dsh-so-nav-row"
+      onMouseDown={noopMouseDown}
+      onClick={onSelect}
+    >
+      <span className="dsh-so-row-label">{label}</span>
+      <span className="dsh-so-row-caret dsh-so-row-caret--forward" aria-hidden="true">{ICONS.chevron}</span>
+    </button>
+  )
+}
+
+function MenuBackRow({ label, onSelect }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      className="dsh-so-row dsh-so-back-row"
+      onMouseDown={noopMouseDown}
+      onClick={onSelect}
+    >
+      <span className="dsh-so-row-caret dsh-so-row-caret--back" aria-hidden="true">{ICONS.chevron}</span>
+      <span className="dsh-so-row-label">{label}</span>
+    </button>
+  )
+}
+
+function ImageMenuRow({ label }) {
+  const close = React.useContext(CloseMenuContext)
+  return (
+    <ImageInsertTrigger asChild>
+      <button
+        type="button"
+        role="menuitem"
+        className="dsh-so-row"
+        onClickCapture={close}
+      >
+        <span className="dsh-so-row-label">{label}</span>
+      </button>
+    </ImageInsertTrigger>
+  )
+}
+
+/** A 6×6 table-size picker for the third level of the insert hierarchy. */
+function TableGridPicker({ labels }) {
+  const editor = useDocxEditor()
+  const close = React.useContext(CloseMenuContext)
+  const probe = useEditorCommand(INSERT_TABLE_PROBE)
+  const [size, setSize] = React.useState({ rows: 2, cols: 2 })
+  return (
+    <div className="dsh-so-table-picker" role="group" aria-label={labels.table}>
+      <div className="dsh-so-table-grid">
+        {Array.from({ length: 6 }, (_, rowIndex) => {
+          const rows = rowIndex + 1
+          return Array.from({ length: 6 }, (_, columnIndex) => {
+            const cols = columnIndex + 1
+            const active = rows <= size.rows && cols <= size.cols
+            return (
+              <button
+                key={`${rows}x${cols}`}
+                type="button"
+                role="menuitem"
+                className={`dsh-so-table-cell${active ? ' is-active' : ''}`}
+                aria-label={`${rows} × ${cols}`}
+                title={`${rows} × ${cols}`}
+                disabled={!probe.isEnabled}
+                onMouseDown={noopMouseDown}
+                onMouseEnter={() => setSize({ rows, cols })}
+                onFocus={() => setSize({ rows, cols })}
+                onClick={() => {
+                  if (!editor) return
+                  const command = { type: 'insertTable', rows, cols }
+                  if (!editor.can(command).ok) return
+                  editor.exec(command)
+                  editor.focus?.()
+                  close()
+                }}
+              >
+                <span aria-hidden="true" />
+              </button>
+            )
+          })
+        })}
+      </div>
+      <div className="dsh-so-table-size" aria-live="polite">{size.rows} × {size.cols}</div>
+    </div>
+  )
+}
+
+/**
+ * Insert menu content. Drill-down navigation keeps the two- and three-level
+ * hierarchy usable in narrow sidebars where cascading popouts would overflow.
+ */
+function InsertMenu({ labels }) {
+  const [page, setPage] = React.useState('root')
+  const back = (target) => (
+    <>
+      <MenuBackRow label={labels.back} onSelect={() => setPage(target)} />
+      <MenuSeparator />
+    </>
+  )
+  if (page === 'root') {
+    return <MenuNavRow label={labels.insert} onSelect={() => setPage('insert')} />
+  }
+  if (page === 'insert') {
+    return (
+      <>
+        {back('root')}
+        <ImageMenuRow label={labels.image} />
+        <MenuNavRow label={labels.table} onSelect={() => setPage('table')} />
+        <MenuNavRow label={labels.chart} onSelect={() => setPage('chart')} />
+        <MenuRow label={labels.textBox} slot="insert.textBox" />
+        <MenuSeparator />
+        <MenuNavRow label={labels.pageNumbers} onSelect={() => setPage('pageNumbers')} />
+        <MenuRow label={labels.header} slot="insert.header" />
+        <MenuRow label={labels.footer} slot="insert.footer" />
+        <MenuNavRow label={labels.breaks} onSelect={() => setPage('breaks')} />
+        <MenuSeparator />
+        <MenuRow label={labels.hyperlink} slot="text.link" />
+        <MenuRow label={labels.bookmark} slot="insert.bookmark" />
+        <MenuRow label={labels.goTo} slot="insert.goToBookmark" />
+        <MenuRow label={labels.toc} slot="insert.toc" />
+        <MenuRow label={labels.refreshToc} slot="insert.refreshToc" />
+        <MenuSeparator />
+        <MenuRow label={labels.footnote} slot="insert.footnote" />
+        <MenuRow label={labels.endnote} slot="insert.endnote" />
+      </>
+    )
+  }
+  if (page === 'chart') {
+    return (
+      <>
+        {back('insert')}
+        {INSERT_CHART_ITEMS.map(item => (
+          <MenuRow key={item.labelKey} label={labels[item.labelKey]} command={item.command} />
+        ))}
+      </>
+    )
+  }
+  if (page === 'table') {
+    return (
+      <>
+        {back('insert')}
+        <TableGridPicker labels={labels} />
+      </>
+    )
+  }
+  if (page === 'breaks') {
+    return (
+      <>
+        {back('insert')}
+        {INSERT_BREAK_ITEMS.map(item => (
+          <MenuRow key={item.labelKey} label={labels[item.labelKey]} slot={item.slot} />
+        ))}
+      </>
+    )
+  }
+  if (page === 'pageNumbers') {
+    return (
+      <>
+        {back('insert')}
+        {INSERT_PAGE_FIELD_ITEMS.map(item => (
+          <MenuRow key={item.labelKey} label={labels[item.labelKey]} command={item.command} />
+        ))}
+      </>
+    )
+  }
+  return null
+}
+
+function QuickIcon({ spec, labels }) {
+  if (spec.kind === 'color') {
+    return (
+      <SplitColorButton
+        slot={spec.slot}
+        label={labels[spec.labelKey]}
+        icon={ICONS[spec.iconKey]}
+        colors={spec.colors}
+        clearValue={spec.clearValue}
+        clearLabel={labels[spec.clearLabelKey]}
+        defaultValue={spec.defaultValue}
+      />
+    )
+  }
+  return <CommandButton slot={spec.slot} label={labels[spec.labelKey]} icon={ICONS[spec.iconKey]} />
+}
+
+function QuickMeasurePlaceholder({ spec }) {
+  if (spec.kind === 'color') {
+    return (
+      <span data-quick-width={spec.id} className="dsh-so-split">
+        <span className="dsh-so-button dsh-so-split-main" />
+        <span className="dsh-so-menu dsh-so-split-caret-wrap">
+          <span className="dsh-so-trigger" />
+        </span>
+      </span>
+    )
+  }
+  return <span data-quick-width={spec.id} className="dsh-so-button" />
+}
+
+function QuickToolbar({ labels, onOpenFontManager, registeredFamilies, fontAliases }) {
+  const quickRef = React.useRef(null)
+  const quickRowRef = React.useRef(null)
+  const measureRef = React.useRef(null)
+  const fontControlRef = React.useRef(null)
+  const sizeControlRef = React.useRef(null)
+  const [visibleCount, setVisibleCount] = React.useState(QUICK_ICON_COUNT)
+  const [expanded, setExpanded] = React.useState(false)
+
+  const recalc = React.useCallback(() => {
+    const quick = quickRef.current
+    const measure = measureRef.current
+    const fontControl = fontControlRef.current
+    const sizeControl = sizeControlRef.current
+    if (!quick || !measure || !fontControl || !sizeControl) return
+    const widths = new Map()
+    for (const node of measure.querySelectorAll('[data-quick-width]')) {
+      widths.set(node.getAttribute('data-quick-width'), node.getBoundingClientRect().width)
+    }
+    const historyWidths = QUICK_HISTORY_SPECS.map(spec => widths.get(spec.id) ?? 0)
+    const formatWidths = QUICK_FORMAT_SPECS.map(spec => widths.get(spec.id) ?? 0)
+    const toggleWidth = widths.get('toggle') ?? 0
+    const separatorWidth = widths.get('separator') ?? 0
+    if (toggleWidth <= 0 || separatorWidth <= 0 || [...historyWidths, ...formatWidths].some(width => width <= 0)) return
+    const layout = computeQuickLayout({
+      available: quick.clientWidth - 1,
+      historyWidths,
+      formatWidths,
+      fixedWidths: [
+        fontControl.getBoundingClientRect().width,
+        sizeControl.getBoundingClientRect().width,
+      ],
+      toggleWidth,
+      separatorWidth,
+    })
+    setVisibleCount(current => current === layout.visibleCount ? current : layout.visibleCount)
+  }, [])
+
+  React.useLayoutEffect(() => {
+    recalc()
+  }, [recalc])
+
+  React.useEffect(() => {
+    if (typeof ResizeObserver !== 'function') {
+      window.addEventListener('resize', recalc)
+      return () => window.removeEventListener('resize', recalc)
+    }
+    const observer = new ResizeObserver(recalc)
+    for (const element of [quickRef.current, quickRowRef.current, fontControlRef.current, sizeControlRef.current]) {
+      if (element) observer.observe(element)
+    }
+    return () => observer.disconnect()
+  }, [recalc])
+
+  const showToggle = visibleCount < QUICK_ICON_COUNT
+  React.useEffect(() => {
+    if (expanded && !showToggle) setExpanded(false)
+  }, [expanded, showToggle])
+
+  const historyCount = Math.min(visibleCount, QUICK_HISTORY_COUNT)
+  const formatCount = Math.max(0, visibleCount - QUICK_HISTORY_COUNT)
+  const exposedHistory = QUICK_HISTORY_SPECS.slice(0, historyCount)
+  const exposedFormat = QUICK_FORMAT_SPECS.slice(0, formatCount)
+  const hiddenSpecs = [
+    ...QUICK_HISTORY_SPECS.slice(historyCount),
+    ...QUICK_FORMAT_SPECS.slice(formatCount),
+  ]
+  const toggleLabel = expanded ? labels.hideHidden : labels.showHidden
+
+  return (
+    <>
+      <div ref={quickRef} className="dsh-so-quick">
+        <div ref={quickRowRef} className="dsh-so-quick-row">
+          {exposedHistory.map(spec => <QuickIcon key={spec.id} spec={spec} labels={labels} />)}
+          {historyCount > 0 ? <span key="quick-separator" className="dsh-so-quick-sep" aria-hidden="true" /> : null}
+          <span key="quick-font" ref={fontControlRef} className="dsh-so-quick-control">
+            <FontSelect
+              labels={labels}
+              registeredFamilies={registeredFamilies}
+              fontAliases={fontAliases}
+              onOpenFontManager={onOpenFontManager}
+            />
+          </span>
+          <span key="quick-size" ref={sizeControlRef} className="dsh-so-quick-control">
+            <SizeSelect labels={labels} />
+          </span>
+          {exposedFormat.map(spec => <QuickIcon key={spec.id} spec={spec} labels={labels} />)}
+          {showToggle ? (
+            <button
+              key="quick-toggle"
+              type="button"
+              className={`dsh-so-button dsh-so-quick-toggle${expanded ? ' is-expanded' : ''}`}
+              title={toggleLabel}
+              aria-label={toggleLabel}
+              aria-expanded={expanded}
+              onMouseDown={noopMouseDown}
+              onClick={() => setExpanded(value => !value)}
+            >
+              <span className="dsh-so-quick-toggle-icon" aria-hidden="true">
+                {expanded ? ICONS.chevron : ICONS.more}
+              </span>
+            </button>
+          ) : null}
+        </div>
+        {expanded && showToggle ? (
+          <div className="dsh-so-quick-overflow">
+            {hiddenSpecs.map(spec => <QuickIcon key={spec.id} spec={spec} labels={labels} />)}
+          </div>
+        ) : null}
+      </div>
+      <div ref={measureRef} className="dsh-so-quick-measure" aria-hidden="true">
+        <span data-quick-width="separator" className="dsh-so-quick-sep" />
+        <span data-quick-width="toggle" className="dsh-so-button dsh-so-quick-toggle" />
+        {QUICK_ICON_SPECS.map(spec => <QuickMeasurePlaceholder key={spec.id} spec={spec} />)}
+      </div>
+    </>
+  )
 }
 
 function CommandButton({ slot, command, label, icon, active, className = '' }) {
@@ -350,23 +800,6 @@ function formatSizeLabel(halfPoints, labels) {
   return Number.isInteger(pt) ? String(pt) : pt.toFixed(1)
 }
 
-function ParagraphStyleMenu({ labels }) {
-  const style = useParagraphStyle()
-  return (
-    <MenuGroup label={labels.paragraphStyle}>
-      {style.options.map(option => (
-        <MenuRow
-          key={option.styleId}
-          label={option.name}
-          active={option.styleId === style.value}
-          disabled={!style.isEnabled}
-          onSelect={() => style.setValue(option.styleId)}
-        />
-      ))}
-    </MenuGroup>
-  )
-}
-
 /**
  * Apply one font family to every OOXML script slot in the selection. The
  * high-level `useFontFamily().setValue()` only writes ascii/hAnsi, leaving
@@ -406,7 +839,7 @@ export function applyFontFamilyToSelection(editor, font, family) {
   return true
 }
 
-function FontSelect({ labels, registeredFamilies = [], fontAliases = [] }) {
+function FontSelect({ labels, registeredFamilies = [], fontAliases = [], onOpenFontManager }) {
   const editor = useDocxEditor()
   const font = useFontFamily()
   const common = ['微软雅黑', '宋体', '黑体', '楷体', '仿宋', 'Arial', 'Calibri', 'Times New Roman']
@@ -449,6 +882,12 @@ function FontSelect({ labels, registeredFamilies = [], fontAliases = [] }) {
           />
         ))}
       </MenuGroup>
+      {typeof onOpenFontManager === 'function' ? (
+        <>
+          <MenuSeparator />
+          <MenuRow label={labels.fontManager} onSelect={onOpenFontManager} />
+        </>
+      ) : null}
     </Dropdown>
   )
 }
@@ -476,117 +915,25 @@ function SizeSelect({ labels }) {
 /**
  * @param {{
  *   locale: string | undefined,
- *   onSave: () => void,
- *   canSave: boolean,
  *   onOpenFontManager: () => void,
  *   registeredFamilies: readonly string[],
  *   fontAliases: readonly { alias: string, family: string }[],
- * }} props - DSH UI locale and the plugin's own save action.
+ * }} props - DSH UI locale and the plugin's own font-management action.
  */
-export function MinimalMenubar({ locale, onSave, canSave, onOpenFontManager, registeredFamilies = [], fontAliases = [] }) {
+export function MinimalMenubar({ locale, onOpenFontManager, registeredFamilies = [], fontAliases = [] }) {
   const labels = String(locale || 'zh').toLowerCase().startsWith('zh') ? LABELS.zh : LABELS.en
   return (
     <div className="dsh-so-menubar" role="toolbar" aria-label={labels.menu}>
       <Dropdown label={labels.menu} icon={ICONS.menu} className="dsh-so-menu-trigger">
-        <MenuGroup label={labels.menu}>
-          <MenuRow label={labels.save} disabled={!canSave} onSelect={onSave} shortcut="Ctrl+S" />
-          <MenuRow label={labels.print} slot="file.print" />
-          <MenuRow label={labels.pageSetup} slot="file.pageSetup" />
-          <MenuRow
-            label={labels.fontManager}
-            onSelect={onOpenFontManager}
-            disabled={typeof onOpenFontManager !== 'function'}
-          />
-          <MenuSeparator />
-          <MenuRow label={labels.undo} slot="history.undo" />
-          <MenuRow label={labels.redo} slot="history.redo" />
-          <MenuRow label={labels.painter} slot="format.painter" />
-          <MenuRow label={labels.clear} slot="format.clear" />
-          <MenuSeparator />
-          <MenuRow label={labels.selectAll} command={SELECT_ALL_COMMAND} />
-        </MenuGroup>
+        <InsertMenu labels={labels} />
       </Dropdown>
-
       <span className="dsh-so-divider" aria-hidden="true" />
-
-      <div className="dsh-so-group-inline dsh-so-history-group">
-        <CommandButton slot="history.undo" label={labels.undo} icon={ICONS.undo} />
-        <CommandButton slot="history.redo" label={labels.redo} icon={ICONS.redo} />
-        <CommandButton slot="format.painter" label={labels.painter} icon={ICONS.painter} />
-        <CommandButton slot="format.clear" label={labels.clear} icon={ICONS.clear} />
-      </div>
-
-      <span className="dsh-so-divider" aria-hidden="true" />
-
-      <FontSelect labels={labels} registeredFamilies={registeredFamilies} fontAliases={fontAliases} />
-      <SizeSelect labels={labels} />
-
-      <CommandButton slot="text.bold" label={labels.bold} icon={ICONS.bold} />
-      <SplitColorButton
-        slot="text.highlight"
-        label={labels.highlight}
-        clearValue="none"
-        clearLabel={labels.noColor}
-        colors={HIGHLIGHT_COLORS}
-        defaultValue="yellow"
-        icon={ICONS.highlight} />
-      <SplitColorButton
-        slot="text.color"
-        label={labels.fontColor}
-        clearValue="auto"
-        clearLabel={labels.automatic}
-        colors={FONT_COLORS}
-        defaultValue="FF0000"
-        icon={<span className="dsh-so-glyph dsh-so-glyph--color">A</span>} />
-
-      <Dropdown label={labels.more} icon={ICONS.more} align="end" className="dsh-so-more">
-        <MenuGroup label={labels.textStyle}>
-          <MenuRow label={labels.italic} slot="text.italic" />
-          <MenuRow label={labels.underline} slot="text.underline" />
-          <MenuRow label={labels.strike} slot="text.strike" />
-          <MenuRow label={labels.superscript} slot="script.super" />
-          <MenuRow label={labels.subscript} slot="script.sub" />
-        </MenuGroup>
-        <MenuSeparator />
-        <ParagraphStyleMenu labels={labels} />
-        <MenuSeparator />
-        <MenuGroup label={labels.insert}>
-          <MenuRow label={labels.image} slot="image.insert" />
-          <MenuRow label={labels.table} slot="table.insert" shortcut="Ctrl+F12" />
-          <MenuRow label={labels.pageBreak} slot="insert.pageBreak" />
-          <MenuRow label={labels.sectionBreak} slot="insert.sectionBreakNextPage" />
-          <MenuRow label={labels.pageNumbers} slot="insert.pageNumbers" />
-          <MenuRow label={labels.header} slot="insert.header" />
-          <MenuRow label={labels.footer} slot="insert.footer" />
-          <MenuRow label={labels.textBox} slot="insert.textBox" />
-          <MenuRow label={labels.toc} slot="insert.toc" />
-          <MenuRow label={labels.bookmark} slot="insert.bookmark" />
-          <MenuRow label={labels.hyperlink} slot="text.link" />
-          <MenuRow label={labels.footnote} slot="insert.footnote" />
-          <MenuRow label={labels.endnote} slot="insert.endnote" />
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuGroup label={labels.alignmentGroup}>
-          <MenuRow label={labels.alignLeft} slot="alignment.left" />
-          <MenuRow label={labels.alignCenter} slot="alignment.center" />
-          <MenuRow label={labels.alignRight} slot="alignment.right" />
-          <MenuRow label={labels.alignJustify} slot="alignment.justify" />
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuGroup label={labels.listGroup}>
-          <MenuRow label={labels.bulletList} slot="list.bullet" />
-          <MenuRow label={labels.numberedList} slot="list.numbered" />
-          <MenuRow label={labels.decreaseIndent} slot="list.outdent" />
-          <MenuRow label={labels.increaseIndent} slot="list.indent" />
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuRow label={labels.paragraph} slot="paragraph.dialog" />
-        <MenuRow label="A+" command={INCREASE_FONT_COMMAND} />
-        <MenuRow label="A-" command={DECREASE_FONT_COMMAND} />
-        <MenuRow label={labels.lineSpacing} slot="list.lineSpacing" />
-        <MenuRow label={labels.refreshToc} slot="insert.refreshToc" />
-        <MenuRow label={labels.goTo} slot="insert.goToBookmark" />
-      </Dropdown>
+      <QuickToolbar
+        labels={labels}
+        onOpenFontManager={onOpenFontManager}
+        registeredFamilies={registeredFamilies}
+        fontAliases={fontAliases}
+      />
     </div>
   )
 }

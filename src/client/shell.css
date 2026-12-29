@@ -628,7 +628,7 @@
   z-index: 5;
   flex: none;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 2px;
   min-height: 34px;
   margin: 6px 8px;
@@ -648,19 +648,74 @@
   box-sizing: border-box;
 }
 
-.dsh-simple-office-editor-host .dsh-so-group-inline {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 1px;
-}
-
 .dsh-simple-office-editor-host .dsh-so-divider {
   flex: none;
   width: 1px;
   height: 18px;
-  margin: 0 5px;
+  margin: 4px 5px 0;
   background: var(--doc-border, #e5e7eb);
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 26px;
+  white-space: nowrap;
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-control {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--doc-border, #e5e7eb);
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-overflow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-toggle.is-expanded .dsh-so-quick-toggle-icon {
+  transform: rotate(180deg);
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-measure {
+  position: absolute;
+  top: 0;
+  left: -10000px;
+  display: flex;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.dsh-simple-office-editor-host .dsh-so-quick-measure > * {
+  flex: none;
 }
 
 .dsh-simple-office-editor-host .dsh-so-menu {
@@ -690,6 +745,7 @@
 }
 
 .dsh-simple-office-editor-host .dsh-so-button {
+  flex: none;
   width: 26px;
   padding: 0;
 }
@@ -800,10 +856,6 @@
   display: none;
 }
 
-.dsh-simple-office-editor-host .dsh-so-more > .dsh-so-trigger {
-  padding: 0 6px;
-}
-
 .dsh-simple-office-editor-host .dsh-so-dropdown {
   position: absolute;
   top: calc(100% + 4px);
@@ -870,6 +922,32 @@
   font-size: 11px;
 }
 
+.dsh-simple-office-editor-host .dsh-so-row-caret {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--doc-text-muted, #888);
+}
+
+.dsh-simple-office-editor-host .dsh-so-row-caret .dsh-so-fluent-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-row-caret--forward {
+  transform: rotate(-90deg);
+}
+
+.dsh-simple-office-editor-host .dsh-so-row-caret--back {
+  transform: rotate(90deg);
+}
+
+.dsh-simple-office-editor-host .dsh-so-back-row {
+  justify-content: flex-start;
+  gap: 6px;
+}
+
 .dsh-simple-office-editor-host .dsh-so-separator {
   height: 1px;
   margin: 4px 2px;
@@ -906,17 +984,49 @@
   font-size: 14px;
 }
 
-/* Progressively fold low-priority controls into 菜单 / 更多 on narrow sidebars. */
-@container (max-width: 540px) {
-  .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(3),
-  .dsh-simple-office-editor-host .dsh-so-history-group .dsh-so-button:nth-child(4) {
-    display: none;
-  }
-  .dsh-simple-office-editor-host .dsh-so-more > .dsh-so-trigger > span:not(.dsh-so-caret) {
-    display: none;
-  }
+.dsh-simple-office-editor-host .dsh-so-table-picker {
+  padding: 8px 10px 10px;
 }
 
+.dsh-simple-office-editor-host .dsh-so-table-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 18px);
+  gap: 2px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-table-cell {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--doc-border, #d5d8dc);
+  border-radius: 2px;
+  background: var(--doc-surface, #fff);
+  cursor: pointer;
+}
+
+.dsh-simple-office-editor-host .dsh-so-table-cell.is-active {
+  border-color: var(--doc-primary, #1a73e8);
+  background: var(--doc-primary, #1a73e8);
+}
+
+.dsh-simple-office-editor-host .dsh-so-table-cell:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dsh-simple-office-editor-host .dsh-so-table-cell:focus-visible {
+  outline: 2px solid var(--doc-focus-ring, #4472c4);
+  outline-offset: 1px;
+}
+
+.dsh-simple-office-editor-host .dsh-so-table-size {
+  margin-top: 6px;
+  text-align: center;
+  color: var(--doc-text-muted, #888);
+  font-size: 12px;
+}
+
+/* The icon strip measures its own overflow; only the menu label is width-folded. */
 @container (max-width: 440px) {
   .dsh-simple-office-editor-host .dsh-so-menu-trigger > .dsh-so-trigger > span:first-of-type {
     display: none;

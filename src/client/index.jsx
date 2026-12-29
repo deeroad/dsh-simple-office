@@ -1233,7 +1233,6 @@ export function apply(ctx) {
     }
 
     const canSave = dirty && !saving && !conflictBusy && !externalChange
-    const handleEditorSave = () => { void saveDocument() }
 
     let body
     if (view.phase === 'error') {
@@ -1283,8 +1282,6 @@ export function apply(ctx) {
             onReady={handleEditorReady}
             onChange={handleEditorChange}
             onSelectionChange={publishSelection}
-            onSave={handleEditorSave}
-            canSave={canSave}
             viewStateKey={viewStateKey}
           />
         </EditorErrorBoundary>

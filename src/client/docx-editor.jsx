@@ -6,7 +6,7 @@
  * through the factory's `require`; everything else is bundled here.
  */
 import * as React from 'react'
-import { DocxEditor, LocaleProvider, useDocxEditor, useEditorEvent } from '@docx-editor.dev/react'
+import { DocxEditor, ImageInsertProvider, LocaleProvider, useDocxEditor, useEditorEvent } from '@docx-editor.dev/react'
 import { en } from '@docx-editor.dev/i18n/en'
 import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
@@ -334,12 +334,10 @@ function ViewPositionKeeper({ hostRef, storageKey }) {
  *   onReady: (editor: unknown) => void,
  *   onChange: (change: unknown) => void,
  *   onSelectionChange: (editor: unknown) => void,
- *   onSave: () => void,
- *   canSave: boolean,
  *   viewStateKey: string,
  * }} props - Document bytes, host appearance/locale, and editor lifecycle callbacks.
  */
-export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, onSave, canSave, viewStateKey }) {
+export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, viewStateKey }) {
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
@@ -445,24 +443,24 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             onReady={onReady}
             onChange={onChange}
           >
-            <MinimalMenubar
-              locale={locale}
-              onSave={onSave}
-              canSave={canSave}
-              onOpenFontManager={openFontManager}
-              registeredFamilies={registeredFamilies}
-              fontAliases={fontRegistry.aliases}
-            />
-            <SelectionWatcher onSelectionChange={onSelectionChange} />
-            <ZoomInitializer storageKey={viewStateKey} />
-            <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
-              <DocxEditor.Content />
-              <DocxEditor.HyperLink />
-              <DocxEditor.ContextMenu />
-            </DocxEditor.Viewport>
-            <DocxEditor.OpenFailure />
-            <ViewPositionKeeper hostRef={hostRef} storageKey={viewStateKey} />
-            <ZoomControl locale={locale} />
+            <ImageInsertProvider>
+              <MinimalMenubar
+                locale={locale}
+                onOpenFontManager={openFontManager}
+                registeredFamilies={registeredFamilies}
+                fontAliases={fontRegistry.aliases}
+              />
+              <SelectionWatcher onSelectionChange={onSelectionChange} />
+              <ZoomInitializer storageKey={viewStateKey} />
+              <DocxEditor.Viewport className="dsh-simple-office-editor" style={VIEWPORT_STYLE}>
+                <DocxEditor.Content />
+                <DocxEditor.HyperLink />
+                <DocxEditor.ContextMenu />
+              </DocxEditor.Viewport>
+              <DocxEditor.OpenFailure />
+              <ViewPositionKeeper hostRef={hostRef} storageKey={viewStateKey} />
+              <ZoomControl locale={locale} />
+            </ImageInsertProvider>
           </DocxEditor.Root>
         </LocaleProvider>
         {fontManagerOpen ? (
@@ -482,5 +480,5 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
 }
 
 export { deriveFontRegistry, mergeFontRegistrations, mergeFontSources, readTrueTypeMetadata } from './font-file.js'
-export { applyFontFamilyToSelection } from './menubar.jsx'
+export { applyFontFamilyToSelection, computeQuickLayout } from './menubar.jsx'
 export { readStoredScroll, readStoredZoom, writeStoredScroll, writeStoredZoom } from './view-state.js'
