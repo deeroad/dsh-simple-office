@@ -783,6 +783,7 @@ export function apply(ctx) {
     const [saveError, setSaveError] = React.useState('')
     const [externalChange, setExternalChange] = React.useState(false)
     const [conflictBusy, setConflictBusy] = React.useState(false)
+    const [zoomSlot, setZoomSlot] = React.useState(null)
     const conflictBusyRef = React.useRef(false)
     conflictBusyRef.current = conflictBusy
 
@@ -1283,6 +1284,7 @@ export function apply(ctx) {
             onChange={handleEditorChange}
             onSelectionChange={publishSelection}
             viewStateKey={viewStateKey}
+            zoomPortalTarget={zoomSlot}
           />
         </EditorErrorBoundary>
       )
@@ -1309,6 +1311,7 @@ export function apply(ctx) {
               <span>{saving ? t('docx.saving') : dirty ? t('docx.unsaved') : t('docx.saved')}</span>
             </div>
             <div className="dsh-simple-office-bar-actions">
+            <div ref={setZoomSlot} className="dsh-simple-office-zoom-slot" />
             <button
               type="button"
               className="dsh-simple-office-icon-button is-save"

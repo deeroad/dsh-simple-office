@@ -46,7 +46,7 @@ const LABELS = {
     noColor: '无颜色', automatic: '自动',
     showHidden: '显示隐藏的快捷图标', hideHidden: '收起隐藏的快捷图标',
     goTo: '定位到书签', refreshToc: '更新目录',
-    fit: '适应宽度', zoomIn: '放大', zoomOut: '缩小', resetZoom: '恢复 100%',
+    zoom: '缩放', fit: '适应宽度', zoomIn: '放大', zoomOut: '缩小', resetZoom: '恢复 100%',
   },
   en: {
     menu: 'Menu', insert: 'Insert', fontManager: 'Font manager...',
@@ -67,7 +67,7 @@ const LABELS = {
     noColor: 'No color', automatic: 'Automatic',
     showHidden: 'Show hidden quick icons', hideHidden: 'Hide quick icons',
     goTo: 'Go to bookmark', refreshToc: 'Refresh TOC',
-    fit: 'Fit width', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetZoom: 'Reset to 100%',
+    zoom: 'Zoom', fit: 'Fit width', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetZoom: 'Reset to 100%',
   },
 }
 
@@ -1241,7 +1241,7 @@ export function useStableInitialZoom(storageKey) {
  * Bottom-right zoom pill: fit width, zoom out, percentage (reset to 100%), zoom in.
  * @param {{ locale: string | undefined }} props - UI locale.
  */
-export function ZoomControl({ locale }) {
+export function ZoomControl({ locale, portalTarget }) {
   const labels = String(locale || 'zh').toLowerCase().startsWith('zh') ? LABELS.zh : LABELS.en
   const editor = useDocxEditor()
   const zoom = useZoom()
@@ -1252,8 +1252,8 @@ export function ZoomControl({ locale }) {
     if (editor && Number.isFinite(fitted) && fitted > 0) editor.setZoom(fitted)
   }
   const percent = Number.isFinite(zoom.zoom) ? `${Math.round(zoom.zoom * 100)}%` : '100%'
-  return (
-    <div className="dsh-simple-office-zoom" role="group" aria-label={labels.fontSize}>
+  const content = (
+    <div className="dsh-simple-office-zoom" role="group" aria-label={labels.zoom || 'Zoom'}>
       <button
         type="button"
         className="dsh-simple-office-zoom-btn"
@@ -1297,4 +1297,5 @@ export function ZoomControl({ locale }) {
       </button>
     </div>
   )
+  return portalTarget ? createPortal(content, portalTarget) : null
 }

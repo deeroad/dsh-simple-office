@@ -41,6 +41,8 @@ const FONT_REGISTRATION_TEXT = {
     remove: '删除',
     importSuccess: '已导入字体：',
     importFailure: '字体导入失败：',
+    alreadyImported: '该字体已导入，已跳过',
+    alreadyInstalled: '该字体已存在（系统字体），已跳过',
     notSaved: '已导入，但未能保存到浏览器，刷新后需要重新导入',
     listSeparator: '、',
     onlyFont: '仅支持 .ttf / .otf 字体文件',
@@ -63,6 +65,8 @@ const FONT_REGISTRATION_TEXT = {
     remove: 'Delete',
     importSuccess: 'Imported fonts: ',
     importFailure: 'Fonts that could not be imported:',
+    alreadyImported: 'This font is already imported; skipped',
+    alreadyInstalled: 'This font already exists as a system font; skipped',
     notSaved: 'Imported, but not saved in this browser; these fonts will need importing again after a reload',
     listSeparator: ', ',
     onlyFont: 'Only .ttf / .otf font files are supported',
@@ -382,9 +386,10 @@ function ViewPositionKeeper({ hostRef, storageKey }) {
  *   onChange: (change: unknown) => void,
  *   onSelectionChange: (editor: unknown) => void,
  *   viewStateKey: string,
+ *   zoomPortalTarget: HTMLElement | null,
  * }} props - Document bytes, host appearance/locale, and editor lifecycle callbacks.
  */
-export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, viewStateKey }) {
+export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, onSelectionChange, viewStateKey, zoomPortalTarget }) {
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
@@ -495,6 +500,44 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     const failures = []
     const storedRecords = []
     const importOrder = Date.now()
+    const importedFamilies = new Set()
+    const importedFaces = new Set()
+    for (const entry of fontRegistrations) {
+      const request = entry.source?.request
+      if (!request) continue
+      for (const name of [request.family, ...(Array.isArray(entry.aliases) ? entry.aliases : [])]) {
+        const key = String(name).trim().toLowerCase()
+        if (key === '') continue
+        importedFamilies.add(key)
+        importedFaces.add(`${key}\u0000${request.weight}\u0000${request.style}`)
+      }
+    }
+    const systemFamilies = new Set()
+    const editor = editorRef.current
+    if (editor) {
+      try {
+        const snapshot = editor.snapshot?.()
+        const missingNames = new Set(
+          (Array.isArray(snapshot?.fontSubstitutions) ? snapshot.fontSubstitutions : [])
+            .map(name => String(name).trim().toLowerCase())
+            .filter(Boolean),
+        )
+        const installed = Array.isArray(snapshot?.installedFontFamilies) ? snapshot.installedFontFamilies : []
+        for (const name of installed) {
+          const key = String(name).trim().toLowerCase()
+          if (key !== '' && !missingNames.has(key)) systemFamilies.add(key)
+        }
+        const documentFonts = typeof editor.getDocumentFonts === 'function' ? editor.getDocumentFonts() : []
+        if (Array.isArray(documentFonts)) {
+          for (const name of documentFonts) {
+            const key = String(name).trim().toLowerCase()
+            if (key !== '' && !missingNames.has(key)) systemFamilies.add(key)
+          }
+        }
+      } catch (error) {
+        console.warn('[dsh-simple-office] could not read available fonts before importing', error)
+      }
+    }
     setFontImporting(true)
     setFontImportNotice(null)
     try {
@@ -515,6 +558,23 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             ? metadata.families
             : [metadata.family]
           const family = metadata.family ?? families[0]
+          const candidateNames = [...new Set(
+            [family, ...families]
+              .filter(alias => typeof alias === 'string')
+              .map(alias => alias.trim().toLowerCase())
+              .filter(Boolean),
+          )]
+          const importedFamily = candidateNames.some(alias => importedFamilies.has(alias))
+          const duplicateFace = candidateNames.some(alias =>
+            importedFaces.has(`${alias}\u0000${metadata.weight}\u0000${metadata.style}`))
+          if (duplicateFace) {
+            failures.push(`${name}: ${text.alreadyImported}`)
+            continue
+          }
+          if (!importedFamily && candidateNames.some(alias => systemFamilies.has(alias))) {
+            failures.push(`${name}: ${text.alreadyInstalled}`)
+            continue
+          }
           const result = createFontSource(bytes, {
             family,
             weight: metadata.weight,
@@ -523,6 +583,12 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
           if ('source' in result) {
             const registeredFamily = result.source.request.family
             const aliases = families.filter(alias => alias.toLowerCase() !== registeredFamily.toLowerCase())
+            for (const alias of [registeredFamily, ...aliases]) {
+              const key = String(alias).trim().toLowerCase()
+              if (key === '') continue
+              importedFamilies.add(key)
+              importedFaces.add(`${key}\u0000${result.source.request.weight}\u0000${result.source.request.style}`)
+            }
             accepted.push({
               source: result.source,
               aliases,
@@ -565,7 +631,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     } finally {
       setFontImporting(false)
     }
-  }, [chinese])
+  }, [chinese, fontRegistrations])
   const openFontManager = React.useCallback(() => {
     captureEditorSelection()
     setFontImportNotice(null)
@@ -617,7 +683,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
               </DocxEditor.Viewport>
               <DocxEditor.OpenFailure />
               <ViewPositionKeeper hostRef={hostRef} storageKey={viewStateKey} />
-              <ZoomControl locale={locale} />
+              <ZoomControl locale={locale} portalTarget={zoomPortalTarget} />
             </ImageInsertProvider>
           </DocxEditor.Root>
         </LocaleProvider>
