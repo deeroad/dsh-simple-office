@@ -14,6 +14,7 @@ import {
   ImageInsertTrigger,
   useDocxEditor,
   useEditorCommand,
+  useEditorSnapshot,
   useEditorValueCommand,
   useFontFamily,
   useZoom,
@@ -1030,6 +1031,7 @@ export function applyFontFamilyToSelection(editor, font, family) {
 function FontSelect({ labels, registeredFamilies = [], fontAliases = [], onOpenFontManager }) {
   const editor = useDocxEditor()
   const font = useFontFamily()
+  const snapshot = useEditorSnapshot()
   const savedSelectionRef = React.useRef(null)
   const captureSelection = React.useCallback(() => {
     const surface = editor?.surface
@@ -1068,16 +1070,27 @@ function FontSelect({ labels, registeredFamilies = [], fontAliases = [], onOpenF
       aliasToFamily.set(entry.alias.toLowerCase(), entry.family)
     }
   }
+  const missingFamilies = new Set()
+  if (Array.isArray(snapshot?.fontSubstitutions)) {
+    for (const name of snapshot.fontSubstitutions) {
+      if (typeof name !== 'string') continue
+      const key = name.toLowerCase()
+      missingFamilies.add(key)
+      const mapped = aliasToFamily.get(key)
+      if (mapped) missingFamilies.add(mapped.toLowerCase())
+    }
+  }
   const seen = new Set()
   const candidates = []
-  const add = (name) => {
+  const add = (name, allowMissing = false) => {
     if (typeof name !== 'string') return
     const key = name.toLowerCase()
     if (key === '' || seen.has(key) || aliasToFamily.has(key)) return
+    if (!allowMissing && missingFamilies.has(key)) return
     seen.add(key)
     candidates.push(name)
   }
-  for (const name of registeredFamilies) add(name)
+  for (const name of registeredFamilies) add(name, true)
   for (const name of common) {
     const match = available.find(option => option.toLowerCase() === name.toLowerCase())
     if (match !== undefined) add(match)
