@@ -617,6 +617,9 @@ assert.equal(typeof chunkExports.readStoredScroll, 'function')
 assert.equal(typeof chunkExports.writeStoredScroll, 'function')
 assert.equal(typeof chunkExports.applyFontFamilyToSelection, 'function')
 assert.equal(typeof chunkExports.computeQuickLayout, 'function')
+assert.equal(typeof chunkExports.makeStoredFontRecord, 'function')
+assert.equal(typeof chunkExports.storedFontBytes, 'function')
+assert.equal(typeof chunkExports.storedFontId, 'function')
 
 chunkExports.writeStoredZoom('doc-a', 1.5)
 assert.equal(chunkExports.readStoredZoom('doc-a'), 1.5)
@@ -631,6 +634,43 @@ assert.deepEqual(JSON.parse(JSON.stringify(chunkExports.readStoredScroll('doc-a'
 assert.equal(chunkExports.readStoredZoom('missing'), null)
 assert.equal(chunkExports.readStoredScroll('missing'), null)
 assert.equal(chunkExports.readStoredZoom(''), null)
+
+{
+  const bytes = Uint8Array.from([1, 2, 3, 4])
+  const aliases = ['FangSong', 'FangSong_GB2312']
+  const record = chunkExports.makeStoredFontRecord({
+    family: '仿宋_GB2312',
+    weight: 400,
+    style: 'normal',
+    aliases,
+    fileName: 'fangsong.ttf',
+    bytes,
+    order: 42,
+  })
+  assert.equal(record.id, chunkExports.storedFontId(' 仿宋_GB2312 ', 400, 'normal'))
+  assert.equal(record.familyKey, '仿宋_gb2312')
+  assert.equal(record.fileName, 'fangsong.ttf')
+  assert.equal(record.order, 42)
+  assert.deepEqual(JSON.parse(JSON.stringify(record.aliases)), ['FangSong', 'FangSong_GB2312'])
+  assert.deepEqual(Array.from(chunkExports.storedFontBytes(record)), [1, 2, 3, 4])
+  bytes[0] = 99
+  aliases.push('extra')
+  assert.equal(chunkExports.storedFontBytes(record)[0], 1, 'the stored font must copy its source bytes')
+  assert.equal(record.aliases.length, 2, 'the stored font must copy its aliases')
+
+  const source = new ArrayBuffer(4)
+  const view = new Uint8Array(source, 1, 2)
+  view.set([7, 8])
+  const slice = chunkExports.makeStoredFontRecord({
+    family: 'Arial',
+    weight: 700,
+    style: 'italic',
+    bytes: view,
+  })
+  assert.deepEqual(Array.from(chunkExports.storedFontBytes(slice)), [7, 8], 'a typed-array view must keep only its own bytes')
+  assert.equal(chunkExports.storedFontBytes(null), null)
+  assert.equal(chunkExports.storedFontBytes({}), null)
+}
 
 function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false, nameId = 16, names = [] }) {
   const nameRecords = [{ family, nameId }, ...names].map(entry => {

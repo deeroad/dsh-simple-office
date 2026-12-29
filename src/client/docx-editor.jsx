@@ -13,6 +13,14 @@ import editorCss from '@docx-editor.dev/core/styles/editor.css'
 import { createFontSource } from '@docx-editor.dev/core/editor'
 import { MinimalMenubar, ZoomControl, useStableInitialZoom } from './menubar.jsx'
 import { deriveFontRegistry, mergeFontRegistrations, readTrueTypeMetadata } from './font-file.js'
+import {
+  deleteStoredFontFamily,
+  deleteStoredFontFiles,
+  loadStoredFontFiles,
+  makeStoredFontRecord,
+  saveStoredFontFiles,
+  storedFontBytes,
+} from './font-store.js'
 import { readStoredScroll, writeStoredScroll } from './view-state.js'
 
 /** One stable empty font list until the reader registers a local font. */
@@ -26,12 +34,14 @@ const FONT_REGISTRATION_TEXT = {
   zh: {
     managerTitle: '字体管理',
     managerEmpty: '还没有导入字体',
+    managerLoading: '正在读取已保存的字体…',
     import: '导入字体',
     importing: '正在导入…',
     close: '关闭',
     remove: '删除',
     importSuccess: '已导入字体：',
     importFailure: '字体导入失败：',
+    notSaved: '已导入，但未能保存到浏览器，刷新后需要重新导入',
     listSeparator: '、',
     onlyFont: '仅支持 .ttf / .otf 字体文件',
     unsupported: '不是有效的 TrueType/OpenType 字体',
@@ -46,12 +56,14 @@ const FONT_REGISTRATION_TEXT = {
   en: {
     managerTitle: 'Font manager',
     managerEmpty: 'No fonts imported yet',
+    managerLoading: 'Loading saved fonts…',
     import: 'Import fonts',
     importing: 'Importing…',
     close: 'Close',
     remove: 'Delete',
     importSuccess: 'Imported fonts: ',
     importFailure: 'Fonts that could not be imported:',
+    notSaved: 'Imported, but not saved in this browser; these fonts will need importing again after a reload',
     listSeparator: ', ',
     onlyFont: 'Only .ttf / .otf font files are supported',
     unsupported: 'Not a valid TrueType/OpenType font',
@@ -83,6 +95,35 @@ function fontFailureReason(code, text) {
 }
 
 /**
+ * Rebuild an editor font source from a font saved by an earlier visit. Stored
+ * metadata is reused so the restored face has the same family, weight, style,
+ * and hidden aliases as the original import.
+ * @param {object} record - A record returned by the IndexedDB font store.
+ * @returns {{ source: object, aliases: string[] } | null} The registration, or
+ *   null when the record is incomplete or can no longer be registered.
+ */
+function registrationFromStoredRecord(record) {
+  const bytes = storedFontBytes(record)
+  if (!bytes || bytes.byteLength === 0) return null
+  try {
+    const result = createFontSource(bytes, {
+      family: record.family,
+      weight: record.weight,
+      style: record.style,
+    }, { maxFontBytes: MAX_FONT_BYTES })
+    if (!('source' in result)) return null
+    const registeredFamily = result.source.request.family
+    const aliases = Array.isArray(record.aliases)
+      ? record.aliases.filter(alias => typeof alias === 'string' && alias.toLowerCase() !== registeredFamily.toLowerCase())
+      : []
+    return { source: result.source, aliases }
+  } catch (error) {
+    console.warn('[dsh-simple-office] could not restore a stored font', error)
+    return null
+  }
+}
+
+/**
  * Dialog for user-imported fonts. The list is intentionally separate from the
  * editor's full font catalog: only registrations made through this plugin are
  * shown, and each family can be removed as one unit.
@@ -92,6 +133,7 @@ function FontManagerDialog({
   fonts,
   notice,
   importing,
+  loading,
   onImport,
   onRemove,
   onClose,
@@ -165,11 +207,16 @@ function FontManagerDialog({
                 </ul>
               </>
             ) : null}
+            {notice.warnings?.length > 0 ? (
+              <div className="dsh-simple-office-font-notice-line" data-kind="warning">
+                {notice.warnings.join(text.listSeparator)}
+              </div>
+            ) : null}
           </div>
         )}
         <div className="dsh-simple-office-font-list" role="list">
           {fonts.length === 0 ? (
-            <div className="dsh-simple-office-font-empty">{text.managerEmpty}</div>
+            <div className="dsh-simple-office-font-empty">{loading ? text.managerLoading : text.managerEmpty}</div>
           ) : fonts.map(item => (
             <div className="dsh-simple-office-font-row" role="listitem" key={item.family}>
               <span className="dsh-simple-office-font-name" title={item.family}>{item.family}</span>
@@ -178,7 +225,7 @@ function FontManagerDialog({
                 type="button"
                 className="dsh-simple-office-button outline dsh-simple-office-font-remove"
                 aria-label={`${text.remove} ${item.family}`}
-                disabled={importing}
+                disabled={importing || loading}
                 onClick={() => onRemove(item.family)}
               >
                 {text.remove}
@@ -199,7 +246,7 @@ function FontManagerDialog({
             ref={importButtonRef}
             type="button"
             className="dsh-simple-office-button primary"
-            disabled={importing}
+            disabled={importing || loading}
             onClick={() => inputRef.current?.click()}
           >
             {importing ? text.importing : text.import}
@@ -342,6 +389,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
   const [fontRegistrations, setFontRegistrations] = React.useState([])
+  const [fontStorageLoading, setFontStorageLoading] = React.useState(true)
   const [fontManagerOpen, setFontManagerOpen] = React.useState(false)
   const [fontImporting, setFontImporting] = React.useState(false)
   const [fontImportNotice, setFontImportNotice] = React.useState(null)
@@ -357,6 +405,38 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     }
   }, [fontRegistrations, fontRegistry, registeredFamilies])
 
+  React.useEffect(() => {
+    let cancelled = false
+    loadStoredFontFiles()
+      .then((records) => {
+        if (cancelled) return
+        const restored = []
+        const staleIds = []
+        for (const record of records) {
+          const entry = registrationFromStoredRecord(record)
+          if (entry) restored.push(entry)
+          else if (record && typeof record.id === 'string') staleIds.push(record.id)
+        }
+        if (restored.length > 0) {
+          setFontRegistrations(current => mergeFontRegistrations(restored, current))
+        }
+        if (staleIds.length > 0) {
+          void deleteStoredFontFiles(staleIds).then((removed) => {
+            if (!removed) console.warn('[dsh-simple-office] could not remove invalid stored fonts')
+          })
+        }
+      })
+      .catch((error) => {
+        console.error('[dsh-simple-office] could not read stored fonts', error)
+      })
+      .finally(() => {
+        if (!cancelled) setFontStorageLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const registerFontFiles = React.useCallback(async (files) => {
     const selected = Array.from(files ?? [])
     if (selected.length === 0) return
@@ -364,6 +444,8 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     const accepted = []
     const acceptedFamilies = new Set()
     const failures = []
+    const storedRecords = []
+    const importOrder = Date.now()
     setFontImporting(true)
     setFontImportNotice(null)
     try {
@@ -391,11 +473,21 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
           }, { maxFontBytes: MAX_FONT_BYTES })
           if ('source' in result) {
             const registeredFamily = result.source.request.family
+            const aliases = families.filter(alias => alias.toLowerCase() !== registeredFamily.toLowerCase())
             accepted.push({
               source: result.source,
-              aliases: families.filter(alias => alias.toLowerCase() !== registeredFamily.toLowerCase()),
+              aliases,
             })
             acceptedFamilies.add(registeredFamily)
+            storedRecords.push(makeStoredFontRecord({
+              family: registeredFamily,
+              weight: result.source.request.weight,
+              style: result.source.request.style,
+              aliases,
+              fileName: name,
+              bytes,
+              order: importOrder + storedRecords.length,
+            }))
           } else {
             failures.push(`${name}: ${fontFailureReason(result.failure?.reason, text)}`)
           }
@@ -406,7 +498,18 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
       if (accepted.length > 0) {
         setFontRegistrations(current => mergeFontRegistrations(current, accepted))
       }
-      setFontImportNotice({ accepted: [...acceptedFamilies], failures })
+      let persistenceFailed = false
+      if (storedRecords.length > 0) {
+        persistenceFailed = !(await saveStoredFontFiles(storedRecords))
+        if (persistenceFailed) {
+          console.error('[dsh-simple-office] could not save imported fonts for the next visit')
+        }
+      }
+      setFontImportNotice({
+        accepted: [...acceptedFamilies],
+        failures,
+        warnings: persistenceFailed ? [text.notSaved] : [],
+      })
       if (failures.length > 0) {
         console.error('[dsh-simple-office] font registration failed', failures)
       }
@@ -426,6 +529,9 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     const key = String(family).toLowerCase()
     setFontRegistrations(current => current.filter(entry => entry.source.request.family.toLowerCase() !== key))
     setFontImportNotice(null)
+    void deleteStoredFontFamily(family).then((removed) => {
+      if (!removed) console.warn('[dsh-simple-office] could not remove the stored font', family)
+    })
   }, [])
 
   return (
@@ -469,6 +575,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             fonts={fontRegistry.managerFonts}
             notice={fontImportNotice}
             importing={fontImporting}
+            loading={fontStorageLoading}
             onImport={registerFontFiles}
             onRemove={removeFontFamily}
             onClose={closeFontManager}
@@ -480,5 +587,6 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
 }
 
 export { deriveFontRegistry, mergeFontRegistrations, mergeFontSources, readTrueTypeMetadata } from './font-file.js'
+export { makeStoredFontRecord, storedFontBytes, storedFontId } from './font-store.js'
 export { applyFontFamilyToSelection, computeQuickLayout } from './menubar.jsx'
 export { readStoredScroll, readStoredZoom, writeStoredScroll, writeStoredZoom } from './view-state.js'

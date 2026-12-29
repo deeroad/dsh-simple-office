@@ -553,6 +553,10 @@ window.__ModuleLoader__.load({id:"dsh-simple-office",factory:require=>{var modul
   color: var(--dsw-alias-label-error);
 }
 
+.dsh-simple-office-font-notice-line[data-kind="warning"] {
+  color: var(--dsw-alias-state-warn-primary);
+}
+
 .dsh-simple-office-font-notice-list {
   margin: 0;
   padding-left: 18px;
