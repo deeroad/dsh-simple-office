@@ -111,7 +111,7 @@ function readFamilyNames(view, table) {
     const family = decoded.replace(/[\u0000-\u001f]/gu, '').trim()
     if (family === '') continue
     const score = nameScore(platformId, languageId, nameId)
-    records.push({ family, nameId, platformId, score })
+    records.push({ family, languageId, nameId, platformId, score })
   }
   if (records.length === 0) throw new FontFileError('missing-family')
 
@@ -130,10 +130,19 @@ function readFamilyNames(view, table) {
     const current = byName.get(key)
     if (current === undefined || record.score > current.score) byName.set(key, record)
   }
-  const families = [...byName.values()].sort((left, right) =>
+  const sorted = [...byName.values()].sort((left, right) =>
     right.score - left.score || (left.family < right.family ? -1 : left.family > right.family ? 1 : 0))
-  if (families.length === 0) throw new FontFileError('missing-family')
-  return { family: families[0].family, families: families.map(entry => entry.family) }
+  if (sorted.length === 0) throw new FontFileError('missing-family')
+  // Prefer a Chinese-localized family name over its English alias, then fall
+  // back to any Chinese-looking name, so Chinese fonts such as FangSong_GB2312
+  // are displayed and registered under 仿宋_GB2312 while the other names stay
+  // available as hidden resolution aliases.
+  const preferred = sorted.find(record =>
+    (record.platformId === 3 || record.platformId === 0) && (record.languageId & 0x03ff) === 0x04)
+    ?? sorted.find(record => /[\u3400-\u9fff\uf900-\ufaff]/u.test(record.family))
+    ?? sorted[0]
+  const families = [preferred, ...sorted.filter(record => record !== preferred)]
+  return { family: preferred.family, families: families.map(entry => entry.family) }
 }
 
 /**
@@ -202,4 +211,70 @@ export function mergeFontSources(existing, incoming) {
   const byFace = new Map(existing.map(source => [fontFaceKey(source), source]))
   for (const source of incoming) byFace.set(fontFaceKey(source), source)
   return [...byFace.values()]
+}
+
+/**
+ * Merge imported font registrations, replacing the same family/weight/style
+ * and keeping each face's hidden localized aliases with its source.
+ * @param {readonly { source: object, aliases: readonly string[] }[]} existing - Current registrations.
+ * @param {readonly { source: object, aliases: readonly string[] }[]} incoming - New registrations.
+ * @returns {{ source: object, aliases: string[] }[]} Merged registrations in first-seen order.
+ */
+export function mergeFontRegistrations(existing, incoming) {
+  const byFace = new Map(existing.map(entry => [fontFaceKey(entry.source), entry]))
+  for (const entry of incoming) byFace.set(fontFaceKey(entry.source), entry)
+  return [...byFace.values()]
+}
+
+/**
+ * Build the selectable font names, manager rows, and replacement rules from
+ * imported registrations. A registration contributes one visible preferred
+ * name; its other localized names stay hidden as metric substitutions so
+ * existing documents still resolve to the imported face.
+ * @param {readonly { source: object, aliases?: readonly string[] }[]} registrations - Imported font entries.
+ * @returns {{
+ *   aliases: { alias: string, family: string }[],
+ *   managerFonts: { family: string, faces: number }[],
+ *   registeredFamilies: string[],
+ *   substitutions: object[],
+ * }} Visible names and hidden aliases.
+ */
+export function deriveFontRegistry(registrations) {
+  const imported = new Map()
+  for (const entry of registrations) {
+    const family = entry.source.request.family
+    const key = family.toLowerCase()
+    const item = imported.get(key)
+    if (item) item.faces += 1
+    else imported.set(key, { family, faces: 1 })
+  }
+  const managerFonts = [...imported.values()]
+  const registeredFamilies = managerFonts.map(item => item.family)
+  const preferredFamilies = new Set(registeredFamilies.map(family => family.toLowerCase()))
+  const aliases = []
+  const aliasFamilies = new Set()
+  const substitutions = []
+  const substitutionFaces = new Set()
+  for (const entry of registrations) {
+    const request = entry.source.request
+    const family = request.family
+    const familyKey = family.toLowerCase()
+    for (const alias of entry.aliases ?? []) {
+      const aliasKey = alias.toLowerCase()
+      if (aliasKey === familyKey || preferredFamilies.has(aliasKey)) continue
+      if (!aliasFamilies.has(aliasKey)) {
+        aliasFamilies.add(aliasKey)
+        aliases.push({ alias, family })
+      }
+      const faceKey = `${aliasKey}\u0000${request.weight}\u0000${request.style}`
+      if (substitutionFaces.has(faceKey)) continue
+      substitutionFaces.add(faceKey)
+      substitutions.push({
+        from: { family: alias, weight: request.weight, style: request.style },
+        to: { family, weight: request.weight, style: request.style },
+        match: 'metric',
+      })
+    }
+  }
+  return { aliases, managerFonts, registeredFamilies, substitutions }
 }

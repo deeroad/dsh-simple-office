@@ -12,7 +12,7 @@ import { zhCN } from '@docx-editor.dev/i18n/zh-CN'
 import editorCss from '@docx-editor.dev/core/styles/editor.css'
 import { createFontSource } from '@docx-editor.dev/core/editor'
 import { MinimalMenubar, ZoomControl, useStableInitialZoom } from './menubar.jsx'
-import { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
+import { deriveFontRegistry, mergeFontRegistrations, readTrueTypeMetadata } from './font-file.js'
 import { readStoredScroll, writeStoredScroll } from './view-state.js'
 
 /** One stable empty font list until the reader registers a local font. */
@@ -24,7 +24,15 @@ const FONT_SHAPING = { maxFontBytes: MAX_FONT_BYTES }
 
 const FONT_REGISTRATION_TEXT = {
   zh: {
-    title: '无法注册字体',
+    managerTitle: '字体管理',
+    managerEmpty: '还没有导入字体',
+    import: '导入字体',
+    importing: '正在导入…',
+    close: '关闭',
+    remove: '删除',
+    importSuccess: '已导入字体：',
+    importFailure: '字体导入失败：',
+    listSeparator: '、',
     onlyFont: '仅支持 .ttf / .otf 字体文件',
     unsupported: '不是有效的 TrueType/OpenType 字体',
     truncated: '字体文件不完整',
@@ -36,7 +44,15 @@ const FONT_REGISTRATION_TEXT = {
     failed: '无法导入字体',
   },
   en: {
-    title: 'Could not register fonts',
+    managerTitle: 'Font manager',
+    managerEmpty: 'No fonts imported yet',
+    import: 'Import fonts',
+    importing: 'Importing…',
+    close: 'Close',
+    remove: 'Delete',
+    importSuccess: 'Imported fonts: ',
+    importFailure: 'Fonts that could not be imported:',
+    listSeparator: ', ',
     onlyFont: 'Only .ttf / .otf font files are supported',
     unsupported: 'Not a valid TrueType/OpenType font',
     truncated: 'The font file is incomplete',
@@ -64,6 +80,135 @@ function fontFailureReason(code, text) {
     case 'hashMismatch': return text.malformed
     default: return text.failed
   }
+}
+
+/**
+ * Dialog for user-imported fonts. The list is intentionally separate from the
+ * editor's full font catalog: only registrations made through this plugin are
+ * shown, and each family can be removed as one unit.
+ */
+function FontManagerDialog({
+  text,
+  fonts,
+  notice,
+  importing,
+  onImport,
+  onRemove,
+  onClose,
+}) {
+  const titleId = React.useId()
+  const inputRef = React.useRef(null)
+  const importButtonRef = React.useRef(null)
+
+  React.useEffect(() => {
+    importButtonRef.current?.focus()
+  }, [])
+
+  React.useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape' || importing) return
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [importing, onClose])
+
+  const handleFiles = (event) => {
+    const input = event.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    if (files.length > 0) onImport(files)
+  }
+
+  return (
+    <div
+      className="dsh-simple-office-font-layer"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !importing) onClose()
+      }}
+    >
+      <div
+        className="dsh-simple-office-ai-dialog dsh-simple-office-font-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
+        <div className="dsh-simple-office-ai-header">
+          <h2 id={titleId} className="dsh-simple-office-ai-title">{text.managerTitle}</h2>
+          <button
+            type="button"
+            className="dsh-simple-office-ai-close"
+            aria-label={text.close}
+            disabled={importing}
+            onClick={onClose}
+          >
+            <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>×</span>
+          </button>
+        </div>
+        {notice === null ? null : (
+          <div className="dsh-simple-office-font-notice" role="status" aria-live="polite">
+            {notice.accepted.length > 0 ? (
+              <div className="dsh-simple-office-font-notice-line" data-kind="success">
+                {text.importSuccess}{notice.accepted.join(text.listSeparator)}
+              </div>
+            ) : null}
+            {notice.failures.length > 0 ? (
+              <>
+                <div className="dsh-simple-office-font-notice-line" data-kind="error">{text.importFailure}</div>
+                <ul className="dsh-simple-office-font-notice-list">
+                  {notice.failures.map((failure, index) => (
+                    <li key={`${index}:${failure}`}>{failure}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        )}
+        <div className="dsh-simple-office-font-list" role="list">
+          {fonts.length === 0 ? (
+            <div className="dsh-simple-office-font-empty">{text.managerEmpty}</div>
+          ) : fonts.map(item => (
+            <div className="dsh-simple-office-font-row" role="listitem" key={item.family}>
+              <span className="dsh-simple-office-font-name" title={item.family}>{item.family}</span>
+              {item.faces > 1 ? <span className="dsh-simple-office-font-count">×{item.faces}</span> : null}
+              <button
+                type="button"
+                className="dsh-simple-office-button outline dsh-simple-office-font-remove"
+                aria-label={`${text.remove} ${item.family}`}
+                disabled={importing}
+                onClick={() => onRemove(item.family)}
+              >
+                {text.remove}
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="dsh-simple-office-font-dialog-footer">
+          <button
+            type="button"
+            className="dsh-simple-office-button outline"
+            disabled={importing}
+            onClick={onClose}
+          >
+            {text.close}
+          </button>
+          <button
+            ref={importButtonRef}
+            type="button"
+            className="dsh-simple-office-button primary"
+            disabled={importing}
+            onClick={() => inputRef.current?.click()}
+          >
+            {importing ? text.importing : text.import}
+          </button>
+          <input ref={inputRef} type="file" multiple hidden onChange={handleFiles} />
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /** The scroll container takes the remaining height under the Root context. */
@@ -198,81 +343,92 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
   const chinese = typeof locale === 'string' && locale.toLowerCase().startsWith('zh')
   const catalog = chinese ? zhCN : en
   const editorLocale = chinese ? 'zh-CN' : 'en-US'
-  const [registeredFonts, setRegisteredFonts] = React.useState([])
+  const [fontRegistrations, setFontRegistrations] = React.useState([])
+  const [fontManagerOpen, setFontManagerOpen] = React.useState(false)
+  const [fontImporting, setFontImporting] = React.useState(false)
+  const [fontImportNotice, setFontImportNotice] = React.useState(null)
   const hostRef = React.useRef(null)
-  const registeredFamilies = React.useMemo(() => {
-    const seen = new Set()
-    const families = []
-    for (const source of registeredFonts) {
-      const family = source.request.family
-      const key = family.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      families.push(family)
-    }
-    return families
-  }, [registeredFonts])
+  const fontRegistry = React.useMemo(() => deriveFontRegistry(fontRegistrations), [fontRegistrations])
+  const registeredFamilies = fontRegistry.registeredFamilies
   const fonts = React.useMemo(() => {
-    if (registeredFonts.length === 0) return EMPTY_FONTS
-    return { sources: registeredFonts, supportedFamilies: registeredFamilies }
-  }, [registeredFonts, registeredFamilies])
+    if (fontRegistrations.length === 0) return EMPTY_FONTS
+    return {
+      sources: fontRegistrations.map(entry => entry.source),
+      supportedFamilies: registeredFamilies,
+      substitutions: fontRegistry.substitutions,
+    }
+  }, [fontRegistrations, fontRegistry, registeredFamilies])
 
   const registerFontFiles = React.useCallback(async (files) => {
     const selected = Array.from(files ?? [])
     if (selected.length === 0) return
     const text = chinese ? FONT_REGISTRATION_TEXT.zh : FONT_REGISTRATION_TEXT.en
     const accepted = []
+    const acceptedFamilies = new Set()
     const failures = []
-    for (const file of selected) {
-      const name = typeof file?.name === 'string' && file.name !== '' ? file.name : 'font.ttf'
-      if (!/\.(?:ttf|otf)$/iu.test(name)) {
-        failures.push(`${name}: ${text.onlyFont}`)
-        continue
-      }
-      if (typeof file.size === 'number' && file.size > MAX_FONT_BYTES) {
-        failures.push(`${name}: ${text.overLimit}`)
-        continue
-      }
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer())
-        const metadata = readTrueTypeMetadata(bytes)
-        const families = Array.isArray(metadata.families) && metadata.families.length > 0
-          ? metadata.families
-          : [metadata.family]
-        let acceptedHere = 0
-        let firstFailure = null
-        for (const family of families) {
+    setFontImporting(true)
+    setFontImportNotice(null)
+    try {
+      for (const file of selected) {
+        const name = typeof file?.name === 'string' && file.name !== '' ? file.name : 'font.ttf'
+        if (!/\.(?:ttf|otf)$/iu.test(name)) {
+          failures.push(`${name}: ${text.onlyFont}`)
+          continue
+        }
+        if (typeof file.size === 'number' && file.size > MAX_FONT_BYTES) {
+          failures.push(`${name}: ${text.overLimit}`)
+          continue
+        }
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          const metadata = readTrueTypeMetadata(bytes)
+          const families = Array.isArray(metadata.families) && metadata.families.length > 0
+            ? metadata.families
+            : [metadata.family]
+          const family = metadata.family ?? families[0]
           const result = createFontSource(bytes, {
             family,
             weight: metadata.weight,
             style: metadata.style,
           }, { maxFontBytes: MAX_FONT_BYTES })
           if ('source' in result) {
-            accepted.push(result.source)
-            acceptedHere += 1
-          } else if (firstFailure === null) {
-            firstFailure = result.failure
+            const registeredFamily = result.source.request.family
+            accepted.push({
+              source: result.source,
+              aliases: families.filter(alias => alias.toLowerCase() !== registeredFamily.toLowerCase()),
+            })
+            acceptedFamilies.add(registeredFamily)
+          } else {
+            failures.push(`${name}: ${fontFailureReason(result.failure?.reason, text)}`)
           }
+        } catch (error) {
+          failures.push(`${name}: ${fontFailureReason(error && error.code, text)}`)
         }
-        if (acceptedHere === 0) {
-          failures.push(`${name}: ${fontFailureReason(firstFailure?.reason, text)}`)
-        } else if (acceptedHere < families.length) {
-          console.warn('[dsh-simple-office] only some font family names were registered', name, families, firstFailure)
-        }
-      } catch (error) {
-        failures.push(`${name}: ${fontFailureReason(error && error.code, text)}`)
       }
-    }
-    if (accepted.length > 0) {
-      setRegisteredFonts(current => mergeFontSources(current, accepted))
-    }
-    if (failures.length > 0) {
-      console.error('[dsh-simple-office] font registration failed', failures)
-      if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-        window.alert(`${text.title}\n\n${failures.join('\n')}`)
+      if (accepted.length > 0) {
+        setFontRegistrations(current => mergeFontRegistrations(current, accepted))
       }
+      setFontImportNotice({ accepted: [...acceptedFamilies], failures })
+      if (failures.length > 0) {
+        console.error('[dsh-simple-office] font registration failed', failures)
+      }
+    } finally {
+      setFontImporting(false)
     }
   }, [chinese])
+  const openFontManager = React.useCallback(() => {
+    setFontImportNotice(null)
+    setFontManagerOpen(true)
+  }, [])
+  const closeFontManager = React.useCallback(() => {
+    if (fontImporting) return
+    setFontManagerOpen(false)
+  }, [fontImporting])
+  const removeFontFamily = React.useCallback((family) => {
+    const key = String(family).toLowerCase()
+    setFontRegistrations(current => current.filter(entry => entry.source.request.family.toLowerCase() !== key))
+    setFontImportNotice(null)
+  }, [])
 
   return (
     <>
@@ -293,8 +449,9 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
               locale={locale}
               onSave={onSave}
               canSave={canSave}
-              onRegisterFonts={registerFontFiles}
+              onOpenFontManager={openFontManager}
               registeredFamilies={registeredFamilies}
+              fontAliases={fontRegistry.aliases}
             />
             <SelectionWatcher onSelectionChange={onSelectionChange} />
             <ZoomInitializer storageKey={viewStateKey} />
@@ -308,11 +465,22 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             <ZoomControl locale={locale} />
           </DocxEditor.Root>
         </LocaleProvider>
+        {fontManagerOpen ? (
+          <FontManagerDialog
+            text={chinese ? FONT_REGISTRATION_TEXT.zh : FONT_REGISTRATION_TEXT.en}
+            fonts={fontRegistry.managerFonts}
+            notice={fontImportNotice}
+            importing={fontImporting}
+            onImport={registerFontFiles}
+            onRemove={removeFontFamily}
+            onClose={closeFontManager}
+          />
+        ) : null}
       </div>
     </>
   )
 }
 
-export { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
+export { deriveFontRegistry, mergeFontRegistrations, mergeFontSources, readTrueTypeMetadata } from './font-file.js'
 export { applyFontFamilyToSelection } from './menubar.jsx'
 export { readStoredScroll, readStoredZoom, writeStoredScroll, writeStoredZoom } from './view-state.js'

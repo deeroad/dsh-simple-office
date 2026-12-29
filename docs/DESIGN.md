@@ -7,7 +7,7 @@
 
 **目标**：在 DSH 右侧栏中打开 AI 生成或工作区里的 Word（`.docx`）文档，支持直接查看、编辑，并从选区向输入框追加“引用 + 修改意见”，可多次累积后一次发送。
 
-**已实现**：`.docx` 的右侧栏打开、编辑、保存、本地字体注册，以及选区 → AI 意见 → 输入框回填。**后续**：打包字体与其他 Office 格式。
+**已实现**：`.docx` 的右侧栏打开、编辑、保存、本机字体导入与管理，以及选区 → AI 意见 → 输入框回填。**后续**：打包字体与其他 Office 格式。
 
 **暂不做**：`.xlsx`、`.pptx`、PDF、多人协作、批注/修订（DOCX Editor 的 Pro 模块）、导出 PDF。
 
@@ -38,7 +38,7 @@
 4. 用 `DocxEditor.Root` 组合渲染：阶段一是无工具栏的 `view`；阶段二起改为 `edit`，加上 `Toolbar`、`LocaleProvider` 和插件自己的保存状态条。`Root` 接收 `colorMode`，使内嵌的 `Viewport` 自己带上 `docx-editor` / `dark` 作用域。重试、状态与布局由本插件负责。不直接用 `<DocxEditor chrome={false}>`，因为该简写不会把 `colorMode` 传给 `Root`，深色模式会失效。
 5. 颜色模式取 DSH 当前主题的 `active.colorScheme`，通过 `useSyncExternalStore` 跟随主题切换。
 6. 懒加载 `client.docx.js`；加载失败显示错误和重试；渲染异常有 Error Boundary 和回退界面。需要字体 shaping 时再加载包内 `client.harfbuzz.js`。
-7. 默认不加载字体文件：初始 `fonts=[]`，没有注册字体或嵌入字体的文档会跳过字型处理。HarfBuzz 模块带顶层 await，构建成独立的异步 factory chunk `client.harfbuzz.js`；`@docx-editor.dev/core` 对 `./dist-TAILTLUC.js` 的动态 import 由构建插件改写为 `require.async('./client.harfbuzz.js')`。HarfBuzz 15.0.0 的 WASM 以 data URL 嵌入该 chunk，首次需要 font 时初始化；不再使用 stub，也不依赖宿主提供字体资源。
+7. 默认不加载字体文件：初始 `fonts=[]`，没有导入字体或嵌入字体的文档会跳过字型处理。HarfBuzz 模块带顶层 await，构建成独立的异步 factory chunk `client.harfbuzz.js`；`@docx-editor.dev/core` 对 `./dist-TAILTLUC.js` 的动态 import 由构建插件改写为 `require.async('./client.harfbuzz.js')`。HarfBuzz 15.0.0 的 WASM 以 data URL 嵌入该 chunk，首次需要 font 时初始化；不再使用 stub，也不依赖宿主提供字体资源。
 
 布局约束：
 
@@ -77,16 +77,17 @@
   - 缩放和滚动位置只保存在当前浏览器的 `localStorage` 中，按文档的 host 和路径区分；不跨浏览器或设备同步。文档内容大幅变化时，恢复的滚动位置可能只是近似位置。
 - 验证重点：编辑保存后重新打开、缩放与滚动位置在自动加载/刷新后的恢复、含图片/表格/分页/中文的文档、只读策略拒绝、外部修改后的 stale、保存期间继续编辑、切换查看器前保存。
 
-### 4.1 本机字体注册（补充，已实现）
+### 4.1 本机字体导入与管理（补充，已实现）
 
-- 菜单位置：第一个 **菜单** 下拉中新增 **注册字体**。点击后由隐藏的 `<input type="file" multiple>` 打开系统文件选择框；用户可以一次选择多个 `.ttf` / `.otf` 文件，选中后直接处理，不增加确认弹窗。`accept` 属性被移除：Android 文件提供方常把同一类字体标记成不同的 MIME 类型，按 MIME 过滤会只显示部分文件；扩展名和字体内容改由插件校验。
+- 菜单位置：第一个 **菜单** 下拉中的 **字体管理...** 打开字体管理对话框。对话框只列出通过本插件导入的字体，显示首选族名和同一族的 face 数量，每项提供 **删除**；底部提供 **关闭** 与 **导入字体**。导入按钮触发对话框内隐藏的 `<input type="file" multiple>`，由系统文件选择框一次选择多个 `.ttf` / `.otf` 文件，选中后直接处理，不增加确认弹窗。`accept` 属性被移除：Android 文件提供方常把同一类字体标记成不同的 MIME 类型，按 MIME 过滤会只显示部分文件；扩展名和字体内容改由插件校验。
+- 导入反馈：每次导入结束后在对话框内显示结果；成功列出已导入字体名，失败列出文件名和原因，不再使用浏览器 `alert`。已成功导入的文件即使同一批中有失败也会保留。导入期间禁用导入、删除和关闭操作；没有进行导入时可用 Escape 或点击遮罩关闭。重新打开对话框会清空上一次的结果提示。
 - 读取流程：
-  1. `src/client/font-file.js` 的 `readTrueTypeMetadata()` 读取 SFNT 目录的 `name`、`OS/2`、`head` 表，提取字体族名（优先 **legacy family nameID 1**，回退 typographic nameID 16，Windows/Unicode 名称优先按英文主名称排序）、全部本地化族名、字重和斜体标记；拒绝 `.ttc`、非字体和截断文件。使用 nameID 1 是为了像 Word 一样把 "Noto Sans SC Thin" 等独立字重列成单独的字体族，而不是把整个字重家族折叠成一个下拉项。
-  2. 用 `@docx-editor.dev/core/editor` 的 `createFontSource(bytes, { family, weight, style }, { maxFontBytes: 64 MiB })` 为 `families` 中的每个本地化族名创建带字节和哈希的 `FontSource`；文件读取前也会拒绝大于 64 MiB 的字体。该上限与传给 Root 的 `fontShaping.maxFontBytes` 一致。中文 Windows 字体因此会同时提供英文名和中文名（如 `FangSong_GB2312` / `仿宋_GB2312`）。
-  3. `mergeFontSources()` 按 `family + weight + style` 合并，后选的文件替换同 face 的旧来源；不同字重/样式可同时存在。
-  4. `DocxEditorBody` 用 `useState` 保存字体源，把 `{ sources, supportedFamilies }` 作为 `FontConfigurationFragment` 传给 `DocxEditor.Root` 的 `fonts` prop，并设置稳定的 `fontShaping={{ maxFontBytes: 64 MiB }}`。`fonts` 引用变化时 Root 在原位替换字体配置（`setFonts`），引用该字体的文字和字体下拉列表随之更新。
-  5. `FontSelect` 把全部 `registeredFamilies` 放在候选列表最前并去重；不足 40 项时再用常用字体和引擎字体补足。
-- 读取失败的文件会汇总到浏览器 `alert`，已成功的字体仍会注册；不写入 `localStorage`，也不写入 DOCX 或系统。刷新页面、重新打开文档或切换查看器后需要重新注册。
+  1. `src/client/font-file.js` 的 `readTrueTypeMetadata()` 读取 SFNT 目录的 `name`、`OS/2`、`head` 表，提取首选字体族名、全部本地化族名、字重和斜体标记；拒绝 `.ttc`、非字体和截断文件。首选族名优先取 Windows/Unicode 中文语言（languageID 低 10 位为 0x04）的 family 名，其次取含汉字的名称，最后才按得分排序；返回值中的 `families` 也把首选名放在第一位。使用 nameID 1 是为了像 Word 一样把 "Noto Sans SC Thin" 等独立字重列成单独的字体族，而不是把整个字重家族折叠成一个下拉项。
+  2. 用 `@docx-editor.dev/core/editor` 的 `createFontSource(bytes, { family, weight, style }, { maxFontBytes: 64 MiB })` 只为首选族名创建一个带字节和哈希的 `FontSource`；其余本地化名称作为隐藏别名保存在该注册项中。文件读取前也会拒绝大于 64 MiB 的字体；该上限与传给 Root 的 `fontShaping.maxFontBytes` 一致。这样 `FangSong_GB2312` / `仿宋_GB2312` 等中英双名只显示和注册中文名，避免字体列表出现重复项。
+  3. `mergeFontRegistrations()` 按首选 `family + weight + style` 合并注册项，后选的文件替换同 face 的旧来源并同时替换其别名；不同字重/样式可同时存在。`deriveFontRegistry()` 从注册项派生管理列表的 `managerFonts`（含 face 数量）、下拉列表用的 `registeredFamilies`、以及隐藏别名的替换规则 `substitutions`。如果某个别名恰好也是另一个已导入字体的首选名，该别名会被忽略，不会覆盖真正的首选字体。
+  4. 每个隐藏别名都映射为 `{ from: { family: alias, weight, style }, to: { family: preferred, weight, style }, match: 'metric' }`，随 `{ sources, supportedFamilies, substitutions }` 作为 `FontConfigurationFragment` 传给 `DocxEditor.Root` 的 `fonts` prop。文档仍写英文名时，引擎按替换规则解析到已导入的中文名字体。`fonts` 引用变化时 Root 在原位替换字体配置（`setFonts`），引用该字体的文字和字体下拉列表随之更新。
+  5. `DocxEditorBody` 用 `useState` 保存注册项，并维护字体管理对话框的开关、导入中状态和导入结果。`FontSelect` 把全部 `registeredFamilies` 放在候选列表最前并去重，同时过滤隐藏别名；当前字体若是某个别名，触发器标签会显示对应的首选名。不足 40 项时再用常用字体和引擎字体补足。
+- 删除字体时按首选族名移除该族的全部 face 及其别名/替换规则；同样只修改当前编辑器内存，不写入 `localStorage`，也不写入 DOCX 或系统。刷新页面、重新打开文档或切换查看器后需要重新导入。
 - 该功能只把字体文件交给 DOCX Editor 的字体系统，不负责字体授权；用户需确保所选字体允许在本机使用。项目仍不随包分发字体。
 - HarfBuzz 加载链：构建脚本把 `dist-TAILTLUC.js` 单独编成 `client.harfbuzz.js`；因为源码含顶层 await，chunk 的 factory 是 `async`，由 DSH 的模块加载器异步执行并返回 module namespace。构建还把源码中的 `import.meta.url` 改写为安全的浏览器基准，并把 `harfbuzz.wasm` 作为 data URL 嵌入，因此无需新增 Host 路由。`client.docx.js` 工厂开头注入 `require.async` 包装器，引擎的字体初始化在第一次实际需要时加载该 chunk。
 

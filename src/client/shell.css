@@ -499,6 +499,126 @@
   height: 15px;
 }
 
+.dsh-simple-office-font-layer {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--dsw-alias-bg-mask-1);
+  backdrop-filter: var(--dsw-mask-blur, blur(4px));
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font, sans-serif);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: start;
+  white-space: normal;
+}
+
+.dsh-simple-office-ai-dialog.dsh-simple-office-font-dialog {
+  width: min(440px, 100%);
+  max-height: 100%;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.dsh-simple-office-font-dialog .dsh-simple-office-ai-close:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dsh-simple-office-font-notice {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.dsh-simple-office-font-notice-line[data-kind="success"] {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.dsh-simple-office-font-notice-line[data-kind="error"] {
+  color: var(--dsw-alias-label-error);
+}
+
+.dsh-simple-office-font-notice-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--dsw-alias-label-error);
+}
+
+.dsh-simple-office-font-list {
+  flex: 1 1 auto;
+  min-height: 96px;
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.dsh-simple-office-font-empty {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+}
+
+.dsh-simple-office-font-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 6px 8px 6px 12px;
+}
+
+.dsh-simple-office-font-row + .dsh-simple-office-font-row {
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dsh-simple-office-font-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.dsh-simple-office-font-count {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.dsh-simple-office-ai-dialog .dsh-simple-office-font-remove {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.dsh-simple-office-font-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 /* Minimal single-row formatting bar (styled after the reference ribbon).
    Scoped under the editor host so none of these rules leak into the shell. */
 

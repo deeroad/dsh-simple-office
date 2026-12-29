@@ -609,6 +609,8 @@ const chunkExports = chunkLoaded.factory(require)
 assert.equal(typeof chunkExports.DocxEditorBody, 'function')
 assert.equal(typeof chunkExports.readTrueTypeMetadata, 'function')
 assert.equal(typeof chunkExports.mergeFontSources, 'function')
+assert.equal(typeof chunkExports.mergeFontRegistrations, 'function')
+assert.equal(typeof chunkExports.deriveFontRegistry, 'function')
 assert.equal(typeof chunkExports.readStoredZoom, 'function')
 assert.equal(typeof chunkExports.writeStoredZoom, 'function')
 assert.equal(typeof chunkExports.readStoredScroll, 'function')
@@ -717,8 +719,8 @@ assert.deepEqual(
     names: [{ family: '仿宋_GB2312', nameId: 1, languageId: 0x0804 }],
   })))),
   {
-    family: 'FangSong_GB2312',
-    families: ['FangSong_GB2312', '仿宋_GB2312'],
+    family: '仿宋_GB2312',
+    families: ['仿宋_GB2312', 'FangSong_GB2312'],
     weight: 400,
     style: 'normal',
   },
@@ -732,6 +734,54 @@ assert.deepEqual(
   const alias = { id: 'd', request: { family: '仿宋_GB2312', weight: 400, style: 'normal' } }
   const localized = chunkExports.mergeFontSources([first], [alias])
   assert.equal(localized.length, 2, 'localized family aliases were merged away')
+  const registration = { source: first, aliases: ['Old Alias'] }
+  const mergedRegistration = chunkExports.mergeFontRegistrations(
+    [registration],
+    [{ source: first, aliases: ['New Alias'] }],
+  )
+  assert.equal(mergedRegistration.length, 1, 'the same font face was registered twice')
+  assert.deepEqual(JSON.parse(JSON.stringify(mergedRegistration[0].aliases)), ['New Alias'])
+}
+{
+  const makeEntry = (family, weight, aliases) => ({
+    source: { request: { family, weight, style: 'normal' } },
+    aliases,
+  })
+  const registry = chunkExports.deriveFontRegistry([
+    makeEntry('仿宋_GB2312', 400, ['FangSong_GB2312']),
+    makeEntry('仿宋_GB2312', 700, ['FangSong_GB2312']),
+  ])
+  assert.deepEqual(JSON.parse(JSON.stringify(registry.registeredFamilies)), ['仿宋_GB2312'])
+  assert.deepEqual(JSON.parse(JSON.stringify(registry.managerFonts)), [{ family: '仿宋_GB2312', faces: 2 }])
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(registry.aliases)),
+    [{ alias: 'FangSong_GB2312', family: '仿宋_GB2312' }],
+    'the English alias should stay hidden behind the Chinese preferred name',
+  )
+  assert.deepEqual(JSON.parse(JSON.stringify(registry.substitutions)), [
+    {
+      from: { family: 'FangSong_GB2312', weight: 400, style: 'normal' },
+      to: { family: '仿宋_GB2312', weight: 400, style: 'normal' },
+      match: 'metric',
+    },
+    {
+      from: { family: 'FangSong_GB2312', weight: 700, style: 'normal' },
+      to: { family: '仿宋_GB2312', weight: 700, style: 'normal' },
+      match: 'metric',
+    },
+  ])
+}
+{
+  const registry = chunkExports.deriveFontRegistry([
+    { source: { request: { family: '仿宋_GB2312', weight: 400, style: 'normal' } }, aliases: ['FangSong_GB2312'] },
+    { source: { request: { family: 'FangSong_GB2312', weight: 400, style: 'normal' } }, aliases: ['仿宋_GB2312'] },
+  ])
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(registry.registeredFamilies)),
+    ['仿宋_GB2312', 'FangSong_GB2312'],
+  )
+  assert.equal(registry.aliases.length, 0, 'an alias must not duplicate a separately registered preferred name')
+  assert.equal(registry.substitutions.length, 0, 'an alias must not replace a separately registered preferred name')
 }
 {
   const calls = []
