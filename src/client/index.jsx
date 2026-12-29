@@ -1311,21 +1311,6 @@ export function apply(ctx) {
             <div className="dsh-simple-office-bar-actions">
             <button
               type="button"
-              className="dsh-simple-office-icon-button"
-              title={t('docx.refresh')}
-              aria-label={t('docx.refresh')}
-              onClick={reloadDocument}
-              disabled={saving || conflictBusy}
-            >
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                <path d="M20 11a8 8 0 0 0-13.7-5.7L4 8" />
-                <path d="M4 4v4h4" />
-                <path d="M4 13a8 8 0 0 0 13.7 5.7L20 16" />
-                <path d="M20 20v-4h-4" />
-              </svg>
-            </button>
-            <button
-              type="button"
               className="dsh-simple-office-icon-button is-save"
               title={saving ? t('docx.saving') : t('docx.save')}
               aria-label={saving ? t('docx.saving') : t('docx.save')}

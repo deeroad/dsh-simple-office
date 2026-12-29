@@ -55,7 +55,7 @@
 - 颜色记忆：底纹颜色和字体颜色把用户最后一次选择写入 `localStorage`（`dsh-simple-office:last-color:<slot>`），主按钮及其颜色条始终显示并应用该值，包含「无颜色」/「自动」选择；刷新页面或重新打开文档仍保持。
 - 缩放：右下角浮条为「适应宽度 / 缩小 / 百分比（点击恢复 100%）/ 放大」（`useZoom()`）。首次打开且没有保存记录时，读取默认适应宽度的比例并调用 `setZoom()` 固定，退出 fit 模式，因此拖动侧栏或窗口不会自动重排；点「适应宽度」时先 `fitToWidth()` 计算当前宽度的比例，再立即 `setZoom()` 固定。缩放比例按文档保存在 `localStorage`（`dsh-simple-office:zoom:v1:`），自动加载或刷新后优先恢复保存值；恢复后的用户缩放（包括编辑器 Viewport 的键盘快捷键）也会持续写入。写入在初始恢复完成后再启用，避免把初始自动适应比例覆盖掉已有记录。
 - 文档位置：编辑器 Viewport 的 `.docx-editor__scroll-container` 的 `scrollTop` / `scrollLeft` 按同一文档键保存在 `localStorage`（`dsh-simple-office:scroll:v1:`）。滚动监听以 160ms 节流写入；编辑器卸载、页面关闭/刷新前也会更新；重新加载时等页面绘制稳定后恢复，并把偏移限制在当前可滚动范围内。没有记录时从顶部开始。
-- 状态条：编辑器上方是插件自己的状态条（Saved / Unsaved changes / Saving…），右侧为刷新与保存两个图标按钮。刷新调用 `reloadDocument()` 从磁盘重新读取并丢弃未保存修改；保存写入文件。在插件区域内按 `Ctrl+S` / `Cmd+S` 会在捕获阶段触发保存并阻止浏览器自带保存对话框。保存不会自动发生。
+- 状态条：编辑器上方是插件自己的状态条（Saved / Unsaved changes / Saving…），右侧只有保存图标按钮。重新加载文档不再在状态条重复放置按钮，改由宿主预览菜单的刷新入口，以及外部修改提示/加载失败状态中的 `reloadDocument()` 触发（从磁盘重新读取并丢弃未保存修改）；保存写入文件。在插件区域内按 `Ctrl+S` / `Cmd+S` 会在捕获阶段触发保存并阻止浏览器自带保存对话框。保存不会自动发生。
 - 脏状态：Root 的 `onChange` 中带 `source`（`load`、`refresh`、`recovery`）的事件是加载替换，不算本地编辑；其他变更把文档标记为未保存。`beforeunload` 在未保存时触发浏览器的离开确认。
 - 保存入口（Host）：DSH 的 `workspaceFiles` Remote 只有 `read`、`readBytes`、`stat`、`list`、`search`、`changes`，没有写入方法。Host 侧 `index.js` 注册 owner-authenticated 的 Connection 路由 `POST /api/simple-office/save`，Client 以同源相对路径 `api/simple-office/save` 调用：
   - query：`sessionId`（资源地址所属 Session）、`path`（地址中的绝对路径）、`expectedVersion`（上次读取或保存的文件版本）；插件当前不保存远程执行主机上的文件，客户端在资源地址带 `hostId` 时直接提示不支持，Host 路由也会拒绝显式传入的 `hostId`；
