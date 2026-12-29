@@ -884,6 +884,44 @@
   right: 0;
 }
 
+.dsh-simple-office-editor-host.dsh-simple-office-flyout-host {
+  position: static;
+  display: block;
+  container-type: normal;
+  flex: none;
+  min-height: 0;
+  min-width: 0;
+  color: var(--doc-text, #222);
+  font: 400 12px/1 var(--doc-font-ui, sans-serif);
+  --doc-text: var(--dsw-alias-label-primary, #222);
+  --doc-text-muted: var(--dsw-alias-label-secondary, #888);
+  --doc-bg-hover: var(--dsw-alias-interactive-bg-hover, #f2f3f5);
+  --doc-primary: var(--dsw-alias-brand-primary, #1a73e8);
+  --doc-border: var(--dsw-alias-border-l2, #e5e7eb);
+  --doc-border-light: var(--dsw-alias-border-l2, #eceef1);
+  --doc-surface: var(--dsw-alias-bg-layer-2, #fff);
+  --doc-shadow-lg: var(--dsw-elevation-prominent, 0 8px 24px rgba(0, 0, 0, 0.12));
+  --doc-focus-ring: var(--dsw-alias-border-selected, #4472c4);
+  --doc-font-ui: var(--dsw-font, sans-serif);
+}
+
+.dsh-simple-office-editor-host .dsh-so-flyout {
+  position: fixed;
+  z-index: 1000;
+  min-width: 180px;
+  max-width: min(280px, calc(100vw - 20px));
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--doc-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--doc-surface, #fff);
+  box-shadow: var(--doc-shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.12));
+  color: var(--doc-text, #222);
+  text-align: start;
+  white-space: normal;
+}
+
 .dsh-simple-office-editor-host .dsh-so-group-label {
   padding: 6px 10px 2px;
   color: var(--doc-text-muted, #888);
@@ -908,6 +946,10 @@
 }
 
 .dsh-simple-office-editor-host .dsh-so-row:hover:not(:disabled) {
+  background: var(--doc-bg-hover, #f2f3f5);
+}
+
+.dsh-simple-office-editor-host .dsh-so-nav-row.is-open {
   background: var(--doc-bg-hover, #f2f3f5);
 }
 
@@ -941,15 +983,6 @@
 
 .dsh-simple-office-editor-host .dsh-so-row-caret--forward {
   transform: rotate(-90deg);
-}
-
-.dsh-simple-office-editor-host .dsh-so-row-caret--back {
-  transform: rotate(90deg);
-}
-
-.dsh-simple-office-editor-host .dsh-so-back-row {
-  justify-content: flex-start;
-  gap: 6px;
 }
 
 .dsh-simple-office-editor-host .dsh-so-separator {

@@ -394,6 +394,18 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
   const [fontImporting, setFontImporting] = React.useState(false)
   const [fontImportNotice, setFontImportNotice] = React.useState(null)
   const hostRef = React.useRef(null)
+  const editorRef = React.useRef(null)
+  const savedSelectionRef = React.useRef(null)
+  const fontsRef = React.useRef(EMPTY_FONTS)
+  const handleEditorReady = React.useCallback((editor) => {
+    editorRef.current = editor
+    onReady(editor)
+    if (editor && typeof editor.setFonts === 'function') {
+      editor.setFonts(fontsRef.current).catch((error) => {
+        console.warn('[dsh-simple-office] could not apply fonts after the editor opened', error)
+      })
+    }
+  }, [onReady])
   const fontRegistry = React.useMemo(() => deriveFontRegistry(fontRegistrations), [fontRegistrations])
   const registeredFamilies = fontRegistry.registeredFamilies
   const fonts = React.useMemo(() => {
@@ -404,6 +416,7 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
       substitutions: fontRegistry.substitutions,
     }
   }, [fontRegistrations, fontRegistry, registeredFamilies])
+  fontsRef.current = fonts
 
   React.useEffect(() => {
     let cancelled = false
@@ -435,6 +448,42 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     return () => {
       cancelled = true
     }
+  }, [])
+
+  const captureEditorSelection = React.useCallback(() => {
+    const editor = editorRef.current
+    if (!editor || !editor.surface) return
+    try {
+      const state = editor.surface.state()
+      if (!state) return
+      savedSelectionRef.current = {
+        selection: state.selection,
+        cellSelection: state.cellSelection,
+      }
+    } catch (error) {
+      console.warn('[dsh-simple-office] could not read the selection before opening the font manager', error)
+    }
+  }, [])
+
+  const restoreEditorSelection = React.useCallback(() => {
+    const editor = editorRef.current
+    const saved = savedSelectionRef.current
+    if (!editor || !saved) return
+    savedSelectionRef.current = null
+    const apply = () => {
+      if (!editor.surface) return
+      try {
+        editor.surface.setSelection(saved.selection, { preventScroll: true })
+        if (typeof editor.surface.setCellSelection === 'function') {
+          editor.surface.setCellSelection(saved.cellSelection)
+        }
+        editor.focus?.()
+      } catch (error) {
+        console.warn('[dsh-simple-office] could not restore the selection after closing the font manager', error)
+      }
+    }
+    if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(apply)
+    else setTimeout(apply, 0)
   }, [])
 
   const registerFontFiles = React.useCallback(async (files) => {
@@ -518,13 +567,15 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
     }
   }, [chinese])
   const openFontManager = React.useCallback(() => {
+    captureEditorSelection()
     setFontImportNotice(null)
     setFontManagerOpen(true)
-  }, [])
+  }, [captureEditorSelection])
   const closeFontManager = React.useCallback(() => {
     if (fontImporting) return
     setFontManagerOpen(false)
-  }, [fontImporting])
+    restoreEditorSelection()
+  }, [fontImporting, restoreEditorSelection])
   const removeFontFamily = React.useCallback((family) => {
     const key = String(family).toLowerCase()
     setFontRegistrations(current => current.filter(entry => entry.source.request.family.toLowerCase() !== key))
@@ -546,7 +597,8 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
             mode="edit"
             colorMode={colorMode}
             locale={editorLocale}
-            onReady={onReady}
+            onReady={handleEditorReady}
+            onFontError={(failure) => console.warn('[dsh-simple-office] font loading failed', failure)}
             onChange={onChange}
           >
             <ImageInsertProvider>
@@ -589,4 +641,11 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
 export { deriveFontRegistry, mergeFontRegistrations, mergeFontSources, readTrueTypeMetadata } from './font-file.js'
 export { makeStoredFontRecord, storedFontBytes, storedFontId } from './font-store.js'
 export { applyFontFamilyToSelection, computeQuickLayout } from './menubar.jsx'
-export { readStoredScroll, readStoredZoom, writeStoredScroll, writeStoredZoom } from './view-state.js'
+export {
+  readStoredQuickExpanded,
+  readStoredScroll,
+  readStoredZoom,
+  writeStoredQuickExpanded,
+  writeStoredScroll,
+  writeStoredZoom,
+} from './view-state.js'

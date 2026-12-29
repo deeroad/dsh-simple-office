@@ -9,6 +9,7 @@
  * states and execution stay in sync with the document.
  */
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import {
   ImageInsertTrigger,
   useDocxEditor,
@@ -17,11 +18,16 @@ import {
   useFontFamily,
   useZoom,
 } from '@docx-editor.dev/react'
-import { readStoredZoom, writeStoredZoom } from './view-state.js'
+import {
+  readStoredQuickExpanded,
+  readStoredZoom,
+  writeStoredQuickExpanded,
+  writeStoredZoom,
+} from './view-state.js'
 
 const LABELS = {
   zh: {
-    menu: '菜单', insert: '插入', back: '返回', fontManager: '字体管理...',
+    menu: '菜单', insert: '插入', fontManager: '字体管理...',
     undo: '撤销', redo: '重做', clear: '清除格式', painter: '格式刷',
     image: '图片', table: '表格', chart: '图表', textBox: '文本框',
     breaks: '分页与分节', pageBreak: '分页符',
@@ -42,7 +48,7 @@ const LABELS = {
     fit: '适应宽度', zoomIn: '放大', zoomOut: '缩小', resetZoom: '恢复 100%',
   },
   en: {
-    menu: 'Menu', insert: 'Insert', back: 'Back', fontManager: 'Font manager...',
+    menu: 'Menu', insert: 'Insert', fontManager: 'Font manager...',
     undo: 'Undo', redo: 'Redo', clear: 'Clear formatting', painter: 'Format painter',
     image: 'Image', table: 'Table', chart: 'Chart', textBox: 'Text box',
     breaks: 'Breaks', pageBreak: 'Page break',
@@ -145,6 +151,22 @@ const INSERT_BREAK_ITEMS = [
 const INSERT_TABLE_PROBE = { type: 'insertTable', rows: 1, cols: 1 }
 
 const CloseMenuContext = React.createContext(() => {})
+const MenuPortalContext = React.createContext(null)
+
+const SUBMENU_OPEN_DELAY = 120
+const SUBMENU_CLOSE_DELAY = 220
+const SUBMENU_THEME_VARIABLES = [
+  '--doc-surface',
+  '--doc-border',
+  '--doc-border-light',
+  '--doc-text',
+  '--doc-text-muted',
+  '--doc-bg-hover',
+  '--doc-primary',
+  '--doc-focus-ring',
+  '--doc-shadow-lg',
+  '--doc-font-ui',
+]
 const QUICK_ICON_GAP = 2
 const LAST_COLOR_PREFIX = 'dsh-simple-office:last-color:'
 
@@ -270,14 +292,33 @@ const ICONS = {
   fit: <Icon className="dsh-so-icon"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" /></Icon>,
 }
 
-function Dropdown({ label, icon, children, align = 'start', className = '' }) {
+function Dropdown({
+  label,
+  icon,
+  children,
+  align = 'start',
+  className = '',
+  onTriggerPointerDown,
+  onTriggerFocus,
+  onTriggerClick,
+}) {
   const [open, setOpen] = React.useState(false)
   const rootRef = React.useRef(null)
+  const portalsRef = React.useRef(new Set())
   const close = React.useCallback(() => setOpen(false), [])
+  const registerPortal = React.useCallback((element) => {
+    portalsRef.current.add(element)
+    return () => {
+      portalsRef.current.delete(element)
+    }
+  }, [])
   React.useEffect(() => {
     if (!open) return undefined
     const onDown = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
+      const target = event.target
+      const inside = (rootRef.current && rootRef.current.contains(target)) ||
+        [...portalsRef.current].some(portal => portal.contains(target))
+      if (!inside) setOpen(false)
     }
     const onKey = (event) => {
       if (event.key === 'Escape') {
@@ -301,8 +342,13 @@ function Dropdown({ label, icon, children, align = 'start', className = '' }) {
         aria-label={label || undefined}
         aria-haspopup="menu"
         aria-expanded={open}
+        onPointerDown={onTriggerPointerDown}
+        onFocus={onTriggerFocus}
         onMouseDown={noopMouseDown}
-        onClick={() => setOpen(value => !value)}
+        onClick={() => {
+          onTriggerClick?.()
+          setOpen(value => !value)
+        }}
       >
         {icon}
         <span>{label}</span>
@@ -310,9 +356,11 @@ function Dropdown({ label, icon, children, align = 'start', className = '' }) {
       </button>
       {open ? (
         <CloseMenuContext.Provider value={close}>
-          <div className={`dsh-so-dropdown dsh-so-dropdown--${align}`} role="menu">
-            {typeof children === 'function' ? children(close) : children}
-          </div>
+          <MenuPortalContext.Provider value={registerPortal}>
+            <div className={`dsh-so-dropdown dsh-so-dropdown--${align}`} role="menu">
+              {typeof children === 'function' ? children(close) : children}
+            </div>
+          </MenuPortalContext.Provider>
         </CloseMenuContext.Provider>
       ) : null}
     </div>
@@ -385,32 +433,37 @@ function MenuSeparator() {
   return <div className="dsh-so-separator" role="separator" />
 }
 
-function MenuNavRow({ label, onSelect }) {
+function MenuNavRow({
+  label,
+  onSelect,
+  open = false,
+  inline = false,
+  onMouseEnter,
+  onMouseLeave,
+  ariaControls,
+  rowRef,
+}) {
   return (
     <button
+      ref={rowRef}
       type="button"
       role="menuitem"
-      className="dsh-so-row dsh-so-nav-row"
+      className={`dsh-so-row dsh-so-nav-row${open ? ' is-open' : ''}`}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-controls={ariaControls}
       onMouseDown={noopMouseDown}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       onClick={onSelect}
     >
       <span className="dsh-so-row-label">{label}</span>
-      <span className="dsh-so-row-caret dsh-so-row-caret--forward" aria-hidden="true">{ICONS.chevron}</span>
-    </button>
-  )
-}
-
-function MenuBackRow({ label, onSelect }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      className="dsh-so-row dsh-so-back-row"
-      onMouseDown={noopMouseDown}
-      onClick={onSelect}
-    >
-      <span className="dsh-so-row-caret dsh-so-row-caret--back" aria-hidden="true">{ICONS.chevron}</span>
-      <span className="dsh-so-row-label">{label}</span>
+      <span
+        className={`dsh-so-row-caret${inline && open ? '' : ' dsh-so-row-caret--forward'}`}
+        aria-hidden="true"
+      >
+        {ICONS.chevron}
+      </span>
     </button>
   )
 }
@@ -478,84 +531,217 @@ function TableGridPicker({ labels }) {
 }
 
 /**
- * Insert menu content. Drill-down navigation keeps the two- and three-level
- * hierarchy usable in narrow sidebars where cascading popouts would overflow.
+ * A submenu row whose flyout opens on hover. The flyout is portaled so a narrow
+ * sidebar does not clip it; click still opens it for touch and keyboard users.
  */
-function InsertMenu({ labels }) {
-  const [page, setPage] = React.useState('root')
-  const back = (target) => (
+function HoverSubmenu({ label, open, onOpen, onClose, children }) {
+  const rowRef = React.useRef(null)
+  const hostRef = React.useRef(null)
+  const flyoutRef = React.useRef(null)
+  const openTimerRef = React.useRef(null)
+  const closeTimerRef = React.useRef(null)
+  const registerPortal = React.useContext(MenuPortalContext)
+  const flyoutId = React.useId()
+  const [position, setPosition] = React.useState(null)
+
+  const clearOpenTimer = () => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+  }
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }
+  const cancelOpen = () => clearOpenTimer()
+  const cancelClose = () => clearCloseTimer()
+  const openNow = () => {
+    cancelOpen()
+    cancelClose()
+    onOpen()
+  }
+  const scheduleOpen = () => {
+    cancelClose()
+    if (open) return
+    cancelOpen()
+    openTimerRef.current = setTimeout(() => {
+      openTimerRef.current = null
+      onOpen()
+    }, SUBMENU_OPEN_DELAY)
+  }
+  const scheduleClose = () => {
+    cancelOpen()
+    cancelClose()
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null
+      onClose()
+    }, SUBMENU_CLOSE_DELAY)
+  }
+
+  React.useEffect(() => () => {
+    cancelOpen()
+    cancelClose()
+  }, [])
+
+  React.useEffect(() => {
+    if (!open) setPosition(null)
+  }, [open])
+
+  React.useLayoutEffect(() => {
+    if (!open) return undefined
+    const row = rowRef.current
+    const host = hostRef.current
+    const flyout = flyoutRef.current
+    if (!row || !host || !flyout) return undefined
+    const styles = window.getComputedStyle(row)
+    for (const name of SUBMENU_THEME_VARIABLES) {
+      const value = styles.getPropertyValue(name).trim()
+      if (value) host.style.setProperty(name, value)
+    }
+    if (styles.font) host.style.font = styles.font
+    else {
+      if (styles.fontFamily) host.style.fontFamily = styles.fontFamily
+      if (styles.fontSize) host.style.fontSize = styles.fontSize
+      if (styles.fontWeight) host.style.fontWeight = styles.fontWeight
+      if (styles.lineHeight) host.style.lineHeight = styles.lineHeight
+    }
+    if (styles.color) host.style.color = styles.color
+
+    const updatePosition = () => {
+      const rowRect = row.getBoundingClientRect()
+      const flyoutRect = flyout.getBoundingClientRect()
+      const margin = 8
+      let left = rowRect.right + 4
+      if (left + flyoutRect.width > window.innerWidth - margin) {
+        left = rowRect.left - flyoutRect.width - 4
+      }
+      left = Math.max(margin, Math.min(left, window.innerWidth - flyoutRect.width - margin))
+      let top = rowRect.top
+      if (top + flyoutRect.height > window.innerHeight - margin) {
+        top = window.innerHeight - flyoutRect.height - margin
+      }
+      top = Math.max(margin, top)
+      setPosition({ top, left })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    const scrollParent = row.closest('.dsh-so-dropdown')
+    scrollParent?.addEventListener('scroll', updatePosition)
+    const ResizeObserverCtor = window.ResizeObserver
+    let observer = null
+    if (typeof ResizeObserverCtor === 'function') {
+      observer = new ResizeObserverCtor(updatePosition)
+      observer.observe(row)
+      if (scrollParent) observer.observe(scrollParent)
+    }
+    const cleanupPortal = registerPortal ? registerPortal(flyout) : null
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      scrollParent?.removeEventListener('scroll', updatePosition)
+      observer?.disconnect()
+      cleanupPortal?.()
+    }
+  }, [open, registerPortal])
+
+  return (
     <>
-      <MenuBackRow label={labels.back} onSelect={() => setPage(target)} />
-      <MenuSeparator />
+      <MenuNavRow
+        label={label}
+        rowRef={rowRef}
+        open={open}
+        ariaControls={open ? flyoutId : undefined}
+        onSelect={openNow}
+        onMouseEnter={scheduleOpen}
+        onMouseLeave={scheduleClose}
+      />
+      {open ? createPortal(
+        <div ref={hostRef} className="dsh-simple-office-editor-host dsh-simple-office-flyout-host">
+          <div
+            ref={flyoutRef}
+            id={flyoutId}
+            className="dsh-so-flyout"
+            role="menu"
+            aria-label={label}
+            style={position ? { top: position.top, left: position.left } : { visibility: 'hidden' }}
+            onMouseEnter={() => {
+              cancelOpen()
+              cancelClose()
+            }}
+            onMouseLeave={scheduleClose}
+          >
+            {children}
+          </div>
+        </div>,
+        document.body,
+      ) : null}
     </>
   )
-  if (page === 'root') {
-    return <MenuNavRow label={labels.insert} onSelect={() => setPage('insert')} />
-  }
-  if (page === 'insert') {
-    return (
-      <>
-        {back('root')}
-        <ImageMenuRow label={labels.image} />
-        <MenuNavRow label={labels.table} onSelect={() => setPage('table')} />
-        <MenuNavRow label={labels.chart} onSelect={() => setPage('chart')} />
-        <MenuRow label={labels.textBox} slot="insert.textBox" />
-        <MenuSeparator />
-        <MenuNavRow label={labels.pageNumbers} onSelect={() => setPage('pageNumbers')} />
-        <MenuRow label={labels.header} slot="insert.header" />
-        <MenuRow label={labels.footer} slot="insert.footer" />
-        <MenuNavRow label={labels.breaks} onSelect={() => setPage('breaks')} />
-        <MenuSeparator />
-        <MenuRow label={labels.hyperlink} slot="text.link" />
-        <MenuRow label={labels.bookmark} slot="insert.bookmark" />
-        <MenuRow label={labels.goTo} slot="insert.goToBookmark" />
-        <MenuRow label={labels.toc} slot="insert.toc" />
-        <MenuRow label={labels.refreshToc} slot="insert.refreshToc" />
-        <MenuSeparator />
-        <MenuRow label={labels.footnote} slot="insert.footnote" />
-        <MenuRow label={labels.endnote} slot="insert.endnote" />
-      </>
-    )
-  }
-  if (page === 'chart') {
-    return (
-      <>
-        {back('insert')}
-        {INSERT_CHART_ITEMS.map(item => (
-          <MenuRow key={item.labelKey} label={labels[item.labelKey]} command={item.command} />
-        ))}
-      </>
-    )
-  }
-  if (page === 'table') {
-    return (
-      <>
-        {back('insert')}
-        <TableGridPicker labels={labels} />
-      </>
-    )
-  }
-  if (page === 'breaks') {
-    return (
-      <>
-        {back('insert')}
-        {INSERT_BREAK_ITEMS.map(item => (
-          <MenuRow key={item.labelKey} label={labels[item.labelKey]} slot={item.slot} />
-        ))}
-      </>
-    )
-  }
-  if (page === 'pageNumbers') {
-    return (
-      <>
-        {back('insert')}
-        {INSERT_PAGE_FIELD_ITEMS.map(item => (
-          <MenuRow key={item.labelKey} label={labels[item.labelKey]} command={item.command} />
-        ))}
-      </>
-    )
-  }
-  return null
+}
+
+/**
+ * Insert menu content. Hovering "插入" expands its items inline; rows with a
+ * third level open a flyout without replacing the parent list.
+ */
+function InsertMenu({ labels }) {
+  const [insertOpen, setInsertOpen] = React.useState(false)
+  const [openSubmenu, setOpenSubmenu] = React.useState(null)
+  const insertMenuId = React.useId()
+  const submenu = id => ({
+    open: openSubmenu === id,
+    onOpen: () => setOpenSubmenu(id),
+    onClose: () => setOpenSubmenu(current => current === id ? null : current),
+  })
+
+  return (
+    <div className="dsh-so-inline-submenu" onMouseEnter={() => setInsertOpen(true)}>
+      <MenuNavRow
+        label={labels.insert}
+        inline
+        open={insertOpen}
+        ariaControls={insertOpen ? insertMenuId : undefined}
+        onSelect={() => setInsertOpen(true)}
+      />
+      {insertOpen ? (
+        <div id={insertMenuId} className="dsh-so-inline-children" role="menu" aria-label={labels.insert}>
+          <ImageMenuRow label={labels.image} />
+          <HoverSubmenu label={labels.table} {...submenu('table')}>
+            <TableGridPicker labels={labels} />
+          </HoverSubmenu>
+          <HoverSubmenu label={labels.chart} {...submenu('chart')}>
+            {INSERT_CHART_ITEMS.map(item => (
+              <MenuRow key={item.labelKey} label={labels[item.labelKey]} command={item.command} />
+            ))}
+          </HoverSubmenu>
+          <MenuRow label={labels.textBox} slot="insert.textBox" />
+          <MenuSeparator />
+          <HoverSubmenu label={labels.pageNumbers} {...submenu('pageNumbers')}>
+            {INSERT_PAGE_FIELD_ITEMS.map(item => (
+              <MenuRow key={item.labelKey} label={labels[item.labelKey]} command={item.command} />
+            ))}
+          </HoverSubmenu>
+          <MenuRow label={labels.header} slot="insert.header" />
+          <MenuRow label={labels.footer} slot="insert.footer" />
+          <HoverSubmenu label={labels.breaks} {...submenu('breaks')}>
+            {INSERT_BREAK_ITEMS.map(item => (
+              <MenuRow key={item.labelKey} label={labels[item.labelKey]} slot={item.slot} />
+            ))}
+          </HoverSubmenu>
+          <MenuSeparator />
+          <MenuRow label={labels.hyperlink} slot="text.link" />
+          <MenuRow label={labels.bookmark} slot="insert.bookmark" />
+          <MenuRow label={labels.goTo} slot="insert.goToBookmark" />
+          <MenuRow label={labels.toc} slot="insert.toc" />
+          <MenuRow label={labels.refreshToc} slot="insert.refreshToc" />
+          <MenuSeparator />
+          <MenuRow label={labels.footnote} slot="insert.footnote" />
+          <MenuRow label={labels.endnote} slot="insert.endnote" />
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 function QuickIcon({ spec, labels }) {
@@ -596,7 +782,7 @@ function QuickToolbar({ labels, onOpenFontManager, registeredFamilies, fontAlias
   const fontControlRef = React.useRef(null)
   const sizeControlRef = React.useRef(null)
   const [visibleCount, setVisibleCount] = React.useState(QUICK_ICON_COUNT)
-  const [expanded, setExpanded] = React.useState(false)
+  const [expandedPreference, setExpandedPreference] = React.useState(readStoredQuickExpanded)
 
   const recalc = React.useCallback(() => {
     const quick = quickRef.current
@@ -644,9 +830,7 @@ function QuickToolbar({ labels, onOpenFontManager, registeredFamilies, fontAlias
   }, [recalc])
 
   const showToggle = visibleCount < QUICK_ICON_COUNT
-  React.useEffect(() => {
-    if (expanded && !showToggle) setExpanded(false)
-  }, [expanded, showToggle])
+  const expanded = expandedPreference && showToggle
 
   const historyCount = Math.min(visibleCount, QUICK_HISTORY_COUNT)
   const formatCount = Math.max(0, visibleCount - QUICK_HISTORY_COUNT)
@@ -685,7 +869,11 @@ function QuickToolbar({ labels, onOpenFontManager, registeredFamilies, fontAlias
               aria-label={toggleLabel}
               aria-expanded={expanded}
               onMouseDown={noopMouseDown}
-              onClick={() => setExpanded(value => !value)}
+              onClick={() => setExpandedPreference((value) => {
+                const next = !value
+                writeStoredQuickExpanded(next)
+                return next
+              })}
             >
               <span className="dsh-so-quick-toggle-icon" aria-hidden="true">
                 {expanded ? ICONS.chevron : ICONS.more}
@@ -842,6 +1030,36 @@ export function applyFontFamilyToSelection(editor, font, family) {
 function FontSelect({ labels, registeredFamilies = [], fontAliases = [], onOpenFontManager }) {
   const editor = useDocxEditor()
   const font = useFontFamily()
+  const savedSelectionRef = React.useRef(null)
+  const captureSelection = React.useCallback(() => {
+    const surface = editor?.surface
+    if (!surface || typeof surface.state !== 'function') return
+    try {
+      const state = surface.state()
+      if (!state) return
+      savedSelectionRef.current = {
+        selection: state.selection,
+        cellSelection: state.cellSelection,
+      }
+    } catch (error) {
+      console.warn('[dsh-simple-office] could not read the selection before changing the font', error)
+    }
+  }, [editor])
+  const restoreSelection = React.useCallback(() => {
+    const saved = savedSelectionRef.current
+    const surface = editor?.surface
+    if (!saved || !surface) return
+    savedSelectionRef.current = null
+    try {
+      surface.setSelection(saved.selection, { preventScroll: true })
+      if (typeof surface.setCellSelection === 'function') {
+        surface.setCellSelection(saved.cellSelection)
+      }
+      editor.focus?.()
+    } catch (error) {
+      console.warn('[dsh-simple-office] could not restore the selection before changing the font', error)
+    }
+  }, [editor])
   const common = ['微软雅黑', '宋体', '黑体', '楷体', '仿宋', 'Arial', 'Calibri', 'Times New Roman']
   const available = Array.isArray(font.options) ? font.options : []
   const aliasToFamily = new Map()
@@ -870,7 +1088,13 @@ function FontSelect({ labels, registeredFamilies = [], fontAliases = [], onOpenF
   const currentLabel = aliasToFamily.get(rawCurrent.toLowerCase()) ?? rawCurrent
   const current = currentLabel.toLowerCase()
   return (
-    <Dropdown label={currentLabel || labels.fontFamily} className="dsh-so-select dsh-so-select--font">
+    <Dropdown
+      label={currentLabel || labels.fontFamily}
+      className="dsh-so-select dsh-so-select--font"
+      onTriggerPointerDown={captureSelection}
+      onTriggerFocus={captureSelection}
+      onTriggerClick={captureSelection}
+    >
       <MenuGroup label={labels.fontFamily}>
         {list.map(name => (
           <MenuRow
@@ -878,7 +1102,10 @@ function FontSelect({ labels, registeredFamilies = [], fontAliases = [], onOpenF
             label={name}
             active={name.toLowerCase() === current}
             disabled={!font.isEnabled}
-            onSelect={() => applyFontFamilyToSelection(editor, font, name)}
+            onSelect={() => {
+              restoreSelection()
+              applyFontFamilyToSelection(editor, font, name)
+            }}
           />
         ))}
       </MenuGroup>

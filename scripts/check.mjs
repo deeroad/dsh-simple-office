@@ -82,6 +82,8 @@ assert.ok(chunk.includes('dsh-so-quick'), 'lazy chunk is missing the responsive 
 assert.ok(chunk.includes('显示隐藏的快捷图标'), 'lazy chunk is missing the quick-icon overflow toggle')
 assert.ok(chunk.includes('dsh-so-table-grid'), 'lazy chunk is missing the insert-table size picker')
 assert.ok(chunk.includes('分页与分节'), 'lazy chunk is missing the insert-menu hierarchy')
+assert.ok(chunk.includes('dsh-so-flyout'), 'lazy chunk is missing the hover submenu flyout')
+assert.ok(chunk.includes('dsh-simple-office:quick-expanded:v1'), 'lazy chunk is missing the quick-expansion preference key')
 assert.ok(chunk.includes('readTrueTypeMetadata'), 'lazy chunk is missing the TrueType metadata reader')
 assert.ok(chunk.includes('client.harfbuzz.js'), 'lazy chunk does not reference the async HarfBuzz chunk')
 assert.ok(!chunk.includes('HarfBuzz shaping is unavailable'), 'lazy chunk still contains the HarfBuzz stub')

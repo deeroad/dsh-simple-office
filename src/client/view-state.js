@@ -10,6 +10,7 @@
 
 const ZOOM_PREFIX = 'dsh-simple-office:zoom:v1:'
 const SCROLL_PREFIX = 'dsh-simple-office:scroll:v1:'
+const QUICK_EXPANDED_KEY = 'dsh-simple-office:quick-expanded:v1'
 const MIN_ZOOM = 0.1
 const MAX_ZOOM = 5
 
@@ -98,6 +99,35 @@ export function writeStoredScroll(key, position) {
   if (!Number.isFinite(top) || !Number.isFinite(left) || top < 0 || left < 0) return
   try {
     store.setItem(name, JSON.stringify({ top, left }))
+  } catch {
+    // Storage can be unavailable in private or restricted webviews.
+  }
+}
+
+/**
+ * Read the user's choice to show all hidden quick-toolbar icons. The choice is
+ * global for this browser, not tied to one document.
+ * @returns {boolean} True when the overflow row should stay expanded.
+ */
+export function readStoredQuickExpanded() {
+  const store = storage()
+  if (store === null) return false
+  try {
+    return store.getItem(QUICK_EXPANDED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Save the user's quick-toolbar overflow choice for later editor instances.
+ * @param {boolean} expanded - Whether the hidden quick icons should be shown.
+ */
+export function writeStoredQuickExpanded(expanded) {
+  const store = storage()
+  if (store === null) return
+  try {
+    store.setItem(QUICK_EXPANDED_KEY, expanded ? 'true' : 'false')
   } catch {
     // Storage can be unavailable in private or restricted webviews.
   }
