@@ -367,7 +367,47 @@ function ParagraphStyleMenu({ labels }) {
   )
 }
 
+/**
+ * Apply one font family to every OOXML script slot in the selection. The
+ * high-level `useFontFamily().setValue()` only writes ascii/hAnsi, leaving
+ * East Asian text on its previous `w:rFonts/@w:eastAsia` face. The editor
+ * surface is the only current API that can write all four slots in one undo
+ * step, so use it when available and fall back to the public command.
+ * @param {object | null} editor - Editor facade from `useDocxEditor()`.
+ * @param {{ isEnabled?: boolean, setValue?: (family: string) => void } | null} font - Public font-family hook result.
+ * @param {string} family - Chosen font family.
+ * @returns {boolean} Whether a write was attempted.
+ */
+export function applyFontFamilyToSelection(editor, font, family) {
+  if (!editor || !font || font.isEnabled === false || typeof family !== 'string' || family === '') return false
+  const surface = editor.surface
+  if (surface && typeof surface.setRunProperty === 'function') {
+    try {
+      const refusal = surface.setRunProperty('rFonts', {
+        ascii: family,
+        hAnsi: family,
+        eastAsia: family,
+        cs: family,
+      })
+      if (refusal === null || refusal === undefined) return true
+      console.warn('[dsh-simple-office] the editor refused the font change', refusal)
+    } catch (error) {
+      console.error('[dsh-simple-office] setting all font script slots failed', error)
+    }
+  }
+  if (typeof font.setValue === 'function') {
+    try {
+      font.setValue(family)
+    } catch (error) {
+      console.error('[dsh-simple-office] setting the font family failed', error)
+      return false
+    }
+  }
+  return true
+}
+
 function FontSelect({ labels, registeredFamilies = [] }) {
+  const editor = useDocxEditor()
   const font = useFontFamily()
   const common = ['微软雅黑', '宋体', '黑体', '楷体', '仿宋', 'Arial', 'Calibri', 'Times New Roman']
   const available = Array.isArray(font.options) ? font.options : []
@@ -397,7 +437,7 @@ function FontSelect({ labels, registeredFamilies = [] }) {
             label={name}
             active={name.toLowerCase() === current}
             disabled={!font.isEnabled}
-            onSelect={() => font.setValue(name)}
+            onSelect={() => applyFontFamilyToSelection(editor, font, name)}
           />
         ))}
       </MenuGroup>

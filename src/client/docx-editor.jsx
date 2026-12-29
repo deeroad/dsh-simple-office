@@ -236,11 +236,28 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
       try {
         const bytes = new Uint8Array(await file.arrayBuffer())
         const metadata = readTrueTypeMetadata(bytes)
-        const result = createFontSource(bytes, metadata, { maxFontBytes: MAX_FONT_BYTES })
-        if ('source' in result) {
-          accepted.push(result.source)
-        } else {
-          failures.push(`${name}: ${fontFailureReason(result.failure?.reason, text)}`)
+        const families = Array.isArray(metadata.families) && metadata.families.length > 0
+          ? metadata.families
+          : [metadata.family]
+        let acceptedHere = 0
+        let firstFailure = null
+        for (const family of families) {
+          const result = createFontSource(bytes, {
+            family,
+            weight: metadata.weight,
+            style: metadata.style,
+          }, { maxFontBytes: MAX_FONT_BYTES })
+          if ('source' in result) {
+            accepted.push(result.source)
+            acceptedHere += 1
+          } else if (firstFailure === null) {
+            firstFailure = result.failure
+          }
+        }
+        if (acceptedHere === 0) {
+          failures.push(`${name}: ${fontFailureReason(firstFailure?.reason, text)}`)
+        } else if (acceptedHere < families.length) {
+          console.warn('[dsh-simple-office] only some font family names were registered', name, families, firstFailure)
         }
       } catch (error) {
         failures.push(`${name}: ${fontFailureReason(error && error.code, text)}`)
@@ -297,4 +314,5 @@ export function DocxEditorBody({ bytes, colorMode, locale, onReady, onChange, on
 }
 
 export { mergeFontSources, readTrueTypeMetadata } from './font-file.js'
+export { applyFontFamilyToSelection } from './menubar.jsx'
 export { readStoredScroll, readStoredZoom, writeStoredScroll, writeStoredZoom } from './view-state.js'

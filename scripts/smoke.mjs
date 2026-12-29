@@ -613,6 +613,7 @@ assert.equal(typeof chunkExports.readStoredZoom, 'function')
 assert.equal(typeof chunkExports.writeStoredZoom, 'function')
 assert.equal(typeof chunkExports.readStoredScroll, 'function')
 assert.equal(typeof chunkExports.writeStoredScroll, 'function')
+assert.equal(typeof chunkExports.applyFontFamilyToSelection, 'function')
 
 chunkExports.writeStoredZoom('doc-a', 1.5)
 assert.equal(chunkExports.readStoredZoom('doc-a'), 1.5)
@@ -636,7 +637,11 @@ function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false,
       bytes[index * 2] = code >> 8
       bytes[index * 2 + 1] = code & 0xff
     }
-    return { nameId: entry.nameId, bytes }
+    return {
+      nameId: entry.nameId,
+      languageId: typeof entry.languageId === 'number' ? entry.languageId : 0x0409,
+      bytes,
+    }
   })
   const stringOffset = 6 + nameRecords.length * 12
   const nameTable = new Uint8Array(stringOffset + nameRecords.reduce((total, entry) => total + entry.bytes.length, 0))
@@ -649,7 +654,7 @@ function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false,
     const record = 6 + index * 12
     nameView.setUint16(record, 3, false)
     nameView.setUint16(record + 2, 1, false)
-    nameView.setUint16(record + 4, 0x0409, false)
+    nameView.setUint16(record + 4, entry.languageId, false)
     nameView.setUint16(record + 6, entry.nameId, false)
     nameView.setUint16(record + 8, entry.bytes.length, false)
     nameView.setUint16(record + 10, stringCursor - stringOffset, false)
@@ -691,11 +696,11 @@ function makeSfntTestFont({ family = 'Smoke Sans', weight = 400, italic = false,
 
 assert.deepEqual(
   JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({ weight: 700, italic: true })))),
-  { family: 'Smoke Sans', weight: 700, style: 'italic' },
+  { family: 'Smoke Sans', families: ['Smoke Sans'], weight: 700, style: 'italic' },
 )
 assert.deepEqual(
   JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({ family: 'Legacy Sans', nameId: 1 })))),
-  { family: 'Legacy Sans', weight: 400, style: 'normal' },
+  { family: 'Legacy Sans', families: ['Legacy Sans'], weight: 400, style: 'normal' },
 )
 assert.deepEqual(
   JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({
@@ -703,7 +708,20 @@ assert.deepEqual(
     nameId: 1,
     names: [{ family: 'Typographic Sans', nameId: 16 }],
   })))),
-  { family: 'Legacy Sans', weight: 400, style: 'normal' },
+  { family: 'Legacy Sans', families: ['Legacy Sans'], weight: 400, style: 'normal' },
+)
+assert.deepEqual(
+  JSON.parse(JSON.stringify(chunkExports.readTrueTypeMetadata(makeSfntTestFont({
+    family: 'FangSong_GB2312',
+    nameId: 1,
+    names: [{ family: '仿宋_GB2312', nameId: 1, languageId: 0x0804 }],
+  })))),
+  {
+    family: 'FangSong_GB2312',
+    families: ['FangSong_GB2312', '仿宋_GB2312'],
+    weight: 400,
+    style: 'normal',
+  },
 )
 {
   const first = { id: 'a', request: { family: 'Smoke Sans', weight: 400, style: 'normal' } }
@@ -711,6 +729,55 @@ assert.deepEqual(
   const replacement = { id: 'c', request: { family: 'Smoke Sans', weight: 400, style: 'normal' } }
   const merged = chunkExports.mergeFontSources([first, bold], [replacement])
   assert.deepEqual(JSON.parse(JSON.stringify(merged)).map(source => source.id), ['c', 'b'])
+  const alias = { id: 'd', request: { family: '仿宋_GB2312', weight: 400, style: 'normal' } }
+  const localized = chunkExports.mergeFontSources([first], [alias])
+  assert.equal(localized.length, 2, 'localized family aliases were merged away')
+}
+{
+  const calls = []
+  const editor = {
+    surface: {
+      setRunProperty(localName, attributes) {
+        calls.push([localName, attributes])
+        return null
+      },
+    },
+  }
+  const font = { isEnabled: true, setValue() { throw new Error('fallback should not be used') } }
+  assert.equal(chunkExports.applyFontFamilyToSelection(editor, font, '仿宋_GB2312'), true)
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['rFonts', { ascii: '仿宋_GB2312', hAnsi: '仿宋_GB2312', eastAsia: '仿宋_GB2312', cs: '仿宋_GB2312' }],
+  ])
+}
+{
+  let fallback = ''
+  const editor = { surface: { setRunProperty() { return 'locked' } } }
+  const font = { isEnabled: true, setValue(value) { fallback = value } }
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    assert.equal(chunkExports.applyFontFamilyToSelection(editor, font, 'Arial'), true)
+    assert.equal(fallback, 'Arial')
+  } finally {
+    console.warn = warn
+  }
+}
+{
+  let called = false
+  const editor = { surface: { setRunProperty() { called = true; return null } } }
+  assert.equal(
+    chunkExports.applyFontFamilyToSelection(editor, { isEnabled: false, setValue() { called = true } }, 'Arial'),
+    false,
+  )
+  assert.equal(called, false)
+}
+{
+  let fallback = ''
+  assert.equal(
+    chunkExports.applyFontFamilyToSelection({}, { isEnabled: true, setValue(value) { fallback = value } }, 'Arial'),
+    true,
+  )
+  assert.equal(fallback, 'Arial')
 }
 
 // The shaper chunk uses top-level await and initializes HarfBuzz when its async

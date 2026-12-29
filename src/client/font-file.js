@@ -86,7 +86,7 @@ function nameScore(platformId, languageId, nameId) {
   return score
 }
 
-function readFamilyName(view, table) {
+function readFamilyNames(view, table) {
   if (table === undefined || table.length < 6) throw new FontFileError('missing-name')
   need(view, table.offset, 6)
   const count = view.getUint16(table.offset + 2, false)
@@ -94,7 +94,7 @@ function readFamilyName(view, table) {
   const stringsStart = table.offset + stringOffset
   const tableEnd = table.offset + table.length
   need(view, table.offset, 6 + count * 12)
-  let best = null
+  const records = []
   for (let index = 0; index < count; index += 1) {
     const record = table.offset + 6 + index * 12
     const platformId = view.getUint16(record, false)
@@ -111,17 +111,36 @@ function readFamilyName(view, table) {
     const family = decoded.replace(/[\u0000-\u001f]/gu, '').trim()
     if (family === '') continue
     const score = nameScore(platformId, languageId, nameId)
-    if (best === null || score > best.score) best = { family, score }
+    records.push({ family, nameId, platformId, score })
   }
-  if (best === null) throw new FontFileError('missing-family')
-  return best.family
+  if (records.length === 0) throw new FontFileError('missing-family')
+
+  // Keep face names from nameID 1 when the font provides them, as Word does;
+  // nameID 16 would merge weight-specific faces into one family. Within that
+  // set, collect all Windows/Unicode localizations so a font such as
+  // FangSong_GB2312 is also selectable as 仿宋_GB2312.
+  const legacy = records.filter(record => record.nameId === 1)
+  let pool = legacy.length > 0 ? legacy : records
+  const unicode = pool.filter(record => record.platformId === 0 || record.platformId === 3)
+  if (unicode.length > 0) pool = unicode
+
+  const byName = new Map()
+  for (const record of pool) {
+    const key = record.family.toLowerCase()
+    const current = byName.get(key)
+    if (current === undefined || record.score > current.score) byName.set(key, record)
+  }
+  const families = [...byName.values()].sort((left, right) =>
+    right.score - left.score || (left.family < right.family ? -1 : left.family > right.family ? 1 : 0))
+  if (families.length === 0) throw new FontFileError('missing-family')
+  return { family: families[0].family, families: families.map(entry => entry.family) }
 }
 
 /**
  * Read the metadata needed by `createFontSource()` from a font file.
  * `.ttc` collections and non-SFNT files are rejected; a single face is required.
  * @param {Uint8Array} bytes - Complete `.ttf`/OpenType font bytes.
- * @returns {{ family: string, weight: number, style: 'normal'|'italic' }} Font face request.
+ * @returns {{ family: string, families: string[], weight: number, style: 'normal'|'italic' }} Primary face request and its localized family aliases.
  */
 export function readTrueTypeMetadata(bytes) {
   if (!bytes || typeof bytes.byteLength !== 'number' || !bytes.buffer) throw new FontFileError('unsupported')
@@ -142,7 +161,7 @@ export function readTrueTypeMetadata(bytes) {
     if (offset > view.byteLength || length > view.byteLength - offset) throw new FontFileError('truncated')
     if (!tables.has(tag)) tables.set(tag, { offset, length })
   }
-  const family = readFamilyName(view, tables.get('name'))
+  const { family, families } = readFamilyNames(view, tables.get('name'))
   const os2 = tables.get('OS/2')
   const head = tables.get('head')
   let weight = null
@@ -161,6 +180,7 @@ export function readTrueTypeMetadata(bytes) {
   }
   return {
     family,
+    families,
     weight: weight === null ? 400 : weight,
     style: italic === true ? 'italic' : 'normal',
   }
