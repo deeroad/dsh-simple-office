@@ -9,6 +9,7 @@
 
 - 不要自动修改 `package.json` 的 `version`；只有用户明确要求升级版本时才改。
 - 完成一个阶段性改动后检查 diff 并执行 `git commit`，只提交本阶段相关文件。
+- 默认只在本地使用 git：正常开发只做本地 `git commit`，不要自动 `git push`、同步 GitHub 或修改远端。只有用户明确要求推送到 GitHub 时才推送，且一次明确请求只推送一次；后续提交继续保持本地，除非用户再次明确要求推送。
 - `client.js`、`client.docx.js` 和 `client.harfbuzz.js` 是必须提交的构建产物。不要手工修改它们；改完源文件后运行构建。
 - 不要提交本地测试用 DOCX（`.gitignore` 已忽略 `/test*.docx`、`/*-test.docx`、`*.test.docx`）。
 
