@@ -29,7 +29,7 @@
 
 ## 关键实现约束
 
-- 选区 AI 引用的数据协议见 `docs/DESIGN.md` 第 5 节。正文偏移是 UTF-16 码元；投影按编辑器段落顺序用单个 LF 拼接，包含表格单元格内段落。复现不了投影或选区不在正文时，省略全局范围，保留文本、上下文和文件信息作为回退，不能伪造偏移。
+- 选区 AI 引用的数据协议见 `docs/DESIGN.md` 第 5 节。正文偏移是 UTF-16 码元；投影按编辑器段落顺序用单个 LF 拼接，包含表格单元格内段落。复现不了投影或选区不在正文时，省略全局范围，保留文本、上下文和文件信息作为回退，不能伪造偏移。**AI 编辑** 所需的 `inputActions` 必须从文档 `sidebar.right.tab.document` 的 session 标准 props 获取并在文档挂载期间引用计数登记；不要挂到 `conversation.composer.dock`，因为 DSH 的 New Session hero 输入框不渲染它，从工作区直接打开文档时会导致选区存在但按钮不出现。
 - 用户意见同时写入引用 payload 的 `comment` 和引用摘要的 `body`，与引用块是一个原子单元；点引用块上的删除按钮时要连意见一起删除。
 - 对话框的 Enter / Shift+Enter 行为由 `isConfirmEnter()` 统一判定，需排除输入法组合状态；对话框按钮与图标沿用 Fluent UI System Icons（MIT），不要引入 Word 专有图标素材。
 - 修改 `buildSelectionReference`、`formatSelectionQuote`、`composeSelectionQuote`、`isConfirmEnter` 或 `appendQuoteToComposer` 时，同步更新 `scripts/smoke.mjs` 和外部模拟测试。

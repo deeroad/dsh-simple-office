@@ -107,7 +107,7 @@
 
 交互：
 
-1. 有有效选区且该 Session 的输入框 action 已就绪时，`shell.overlay` 槽中的根级组件在选区光标端（`getCaretRect` 右下角；反向选区时是选区起点）显示 **AI编辑** 悬浮按钮（白底浅灰描边、小圆角、黑色文字，前面带 Fluent AI 图标）；找不到输入框时按钮不显示，输入框挂载后随 store 更新出现。
+1. 有有效选区且文档所在 Session 的输入操作（`inputActions`）已就绪时，`shell.overlay` 槽中的根级组件在选区光标端（`getCaretRect` 右下角；反向选区时是选区起点）显示 **AI编辑** 悬浮按钮（白底浅灰描边、小圆角、黑色文字，前面带 Fluent AI 图标）。文档打开但所在 Session 尚无可用的输入操作时按钮不显示；操作就绪或输入框随后出现时，按钮随 store 更新出现。
 2. 点击按钮打开对话框；按钮在 pointerdown/mousedown 阻止鼠标按下造成的编辑器失焦，选区快照存进对话框状态。打开时调用编辑器的 `retainSelection()` 固定当前选区，关闭/确认时用对应的 `releaseSelection(pin)` 释放；这样意见框获得焦点后，文档中仍保留选区的可视高亮，用户能看到自己选了什么。
 3. 对话框标题为 **AI编辑**，通过 `useDocumentPortal()` 渲染；标题左侧是同套 Fluent `chat_sparkle` 徽标，右上角是 Fluent dismiss 图标。正文只保留无标签意见 textarea（占位提示「说说你想怎么修改」）、错误提示，以及 **取消 / 确定** 两个按钮；底部左侧用灰色小字显示「Enter 确定 · Shift+Enter 换行」。不再显示来源路径、选区预览、「是否引用」选项或「立即发送」按钮。支持 Escape、点击遮罩、Tab 焦点循环；取消时恢复原焦点，确认成功后不抢回输入框焦点。
 4. 意见为空时 **确定** 禁用；Enter 等价于点击确定，Shift+Enter 由 textarea 插入换行。`isConfirmEnter()` 负责排除 Shift/Ctrl/Alt/Meta 和 IME 组合中的 Enter。点击或按 Enter 时调用对话框持有的 `prepare` 生成选区 payload；失败则在对话框显示错误并保留输入。`composeSelectionQuote()` 把意见加入 payload 并生成 `summary`，随后 `insertQuote` 一次写入原子引用块，**不调用 `submit()`**。不再有「是否引用」checkbox 或对应的 `localStorage` 记忆。
@@ -115,7 +115,7 @@
 
 组合输入框与发送格式：
 
-- `conversation.composer.dock` 的 headless 桥接组件只按 `sessionId` 把当前会话的 `inputActions` 写入共享 store；卸载时只移除自己写入的那份。它不再 `useInput` 订阅 `occurrences`，也不再依赖 `sessions`/`conversation` 服务。根级 overlay 仍能按选区所属 Session 找到输入框。
+- 文档正文所在的 `sidebar.right.tab.document` 是 session 槽位，直接从标准 props 读取该 Session 的 `inputActions`（并用 `useInput` 确认输入状态可用），在文档挂载期间登记到共享 store。不要改回挂在 `conversation.composer.dock` 的桥接组件：DSH 在“新会话”的 hero 形态输入框中不渲染该 dock，而用户仍可从工作区文件树打开并编辑文档，导致选区存在但 **AI编辑** 不显示。同一 Session 可以同时打开多个文档标签/窗格，因此 store 对 `inputActions` 做引用计数，全部文档卸载后才移除 action；绑定被替换后旧文档释放时不能误删新 action。根级 overlay 仍按选区所属 Session 取 action。
 - 选区数据由 `buildSelectionReference()` 生成；`formatSelectionQuote(payload, label)` 再组装成引用块原文：
   - 第一行是 `@绝对路径`（有空格时 `@"..."`）；空一行后写 `[文档选区]`（英文界面为 `[Document selection]`）和格式化 JSON。
   - JSON 字段：`format`、`type`、`path`、`file_id`、`file_version`（可用时）、`source`、`timestamp`、`dirty`、`truncated`、`context_before`、`context_after`、`text`、`comment`；正文映射校验通过时再写 `rangeId`、`ranges`、`paragraphs`、`coordinate`，截断时写 `full_length`。

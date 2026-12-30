@@ -104,7 +104,6 @@ const ctx = {
       assert.ok(
         [
           'sidebar.right.tab.document',
-          'conversation.composer.dock',
           'conversation.user.text.node',
           'shell.overlay',
         ].includes(owner),
@@ -129,7 +128,7 @@ const ctx = {
 }
 
 assert.doesNotThrow(() => plugin.apply(ctx))
-assert.equal(effects.length, 7, 'expected dictionaries, quote rule, preview definition, and four slot effects')
+assert.equal(effects.length, 6, 'expected dictionaries, quote rule, preview definition, and three slot effects')
 assert.equal(userTextRules.length, 1, 'sent selection quote rule was not registered')
 assert.equal(userTextRules[0].id, 'simpleOfficeSelection')
 assert.equal(dictionaries.length, 1)
@@ -166,17 +165,15 @@ assert.equal(definition.loading, 'renderer')
 assert.equal(definition.wrap, false)
 assert.equal(definition.title(), 'Simple Office')
 
-assert.equal(slots.length, 4)
+assert.equal(slots.length, 3)
 const bodySlot = slots.find(slot => slot.owner === 'sidebar.right.tab.document')
-const composerSlot = slots.find(slot => slot.owner === 'conversation.composer.dock')
 const overlaySlot = slots.find(slot => slot.owner === 'shell.overlay')
 const sentQuoteSlot = slots.find(slot => slot.owner === 'conversation.user.text.node')
-assert.ok(bodySlot && composerSlot && overlaySlot && sentQuoteSlot,
-  'missing one of the document/composer/overlay/sent-quote registrations')
+assert.ok(bodySlot && overlaySlot && sentQuoteSlot,
+  'missing one of the document/overlay/sent-quote registrations')
 assert.equal(bodySlot.options.key, definition.id)
 assert.equal(bodySlot.options.locale, 'simpleOffice')
 assert.equal(typeof bodySlot.component, 'function')
-assert.equal(typeof composerSlot.component, 'function')
 assert.equal(typeof overlaySlot.component, 'function')
 assert.equal(overlaySlot.options.locale, 'simpleOffice')
 assert.equal(sentQuoteSlot.options.key, 'simpleOfficeSelection')

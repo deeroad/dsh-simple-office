@@ -193,15 +193,23 @@ function makeFileId() {
 }
 
 /**
- * Shared selection + composer-action state between the document body, the
- * session-scoped composer bridge, and the root-scoped AI overlay.
+ * Shared selection + session input-action state between the document body and
+ * the root-scoped AI overlay. Knowledge of the Session's InputActions comes
+ * from the document's own session slot, not from a mounted composer: a New
+ * Session hero does not mount the composer dock, yet workspace files can still
+ * be opened and edited there.
  */
 function createAiStore() {
   let snapshot = { selection: null, actionsRevision: 0 }
   const listeners = new Set()
   const actionSets = new Map()
+  const actionRefs = new Map()
   const emit = () => {
     for (const listener of [...listeners]) listener()
+  }
+  const bumpActions = () => {
+    snapshot = { ...snapshot, actionsRevision: snapshot.actionsRevision + 1 }
+    emit()
   }
   return {
     subscribe(listener) {
@@ -220,23 +228,39 @@ function createAiStore() {
       snapshot = { ...snapshot, selection: null }
       emit()
     },
-    setActions(sessionId, value) {
-      const current = actionSets.get(sessionId)
-      if (value === undefined) {
-        if (current === undefined) return
-        actionSets.delete(sessionId)
+    /**
+     * Keep one Session's InputActions available while at least one document
+     * holds them. Several tabs or panes may show the same Session, so release
+     * only removes the action set once its last holder lets go.
+     * @param {string} sessionId
+     * @param {object} value
+     * @returns {() => void}
+     */
+    retainActions(sessionId, value) {
+      if (!sessionId || !value) return () => {}
+      const current = actionRefs.get(sessionId)
+      if (current && current.value === value) {
+        current.count += 1
       } else {
-        if (current === value) return
+        // A replaced binding supplies a new InputActions object. Old holders
+        // become no-ops when they release because their value no longer matches.
+        actionRefs.set(sessionId, { value, count: 1 })
         actionSets.set(sessionId, value)
+        bumpActions()
       }
-      snapshot = { ...snapshot, actionsRevision: snapshot.actionsRevision + 1 }
-      emit()
-    },
-    clearActions(sessionId, value) {
-      if (actionSets.get(sessionId) !== value) return
-      actionSets.delete(sessionId)
-      snapshot = { ...snapshot, actionsRevision: snapshot.actionsRevision + 1 }
-      emit()
+      let held = true
+      return () => {
+        if (!held) return
+        held = false
+        const entry = actionRefs.get(sessionId)
+        if (!entry || entry.value !== value) return
+        entry.count -= 1
+        if (entry.count > 0) return
+        actionRefs.delete(sessionId)
+        if (actionSets.get(sessionId) !== value) return
+        actionSets.delete(sessionId)
+        bumpActions()
+      }
     },
     actionsFor(sessionId) { return actionSets.get(sessionId) },
   }
@@ -752,10 +776,19 @@ export function apply(ctx) {
     const file = React.useMemo(() => parseSessionFileAddress(resourceAddress), [resourceAddress])
     const viewStateKey = React.useMemo(() => viewStateKeyFor(file), [file])
     const selectionOwnerId = React.useId()
+    const sessionId = props.sessionId ?? (file === null ? null : file.sessionId)
+    const inputActions = props.inputActions
+    const inputAvailable = typeof props.useInput === 'function'
+      ? props.useInput(state => state !== undefined)
+      : inputActions !== undefined
+    React.useEffect(() => {
+      if (!sessionId || !inputActions || !inputAvailable) return undefined
+      return ai.retainActions(sessionId, inputActions)
+    }, [ai, inputActions, inputAvailable, sessionId])
     const selectionContextRef = React.useRef({})
     selectionContextRef.current = {
       owner: selectionOwnerId,
-      sessionId: props.sessionId ?? (file === null ? null : file.sessionId),
+      sessionId,
       visible: tabInfo.tab.visible,
       filePath: file === null ? 'document.docx' : file.path,
       fileName: file === null ? 'document.docx' : (file.path.split('/').pop() || file.path),
@@ -1364,17 +1397,6 @@ export function apply(ctx) {
     )
   }
 
-  function ComposerActionsBridge(props) {
-    const sessionId = props.sessionId
-    const inputActions = props.inputActions
-    React.useEffect(() => {
-      if (!sessionId || !inputActions) return undefined
-      ai.setActions(sessionId, inputActions)
-      return () => { ai.clearActions(sessionId, inputActions) }
-    }, [sessionId, inputActions])
-    return null
-  }
-
   function SentSelectionQuote(props) {
     const summary = props.node && typeof props.node.data === 'object' && props.node.data !== null
       ? props.node.data
@@ -1781,12 +1803,6 @@ export function apply(ctx) {
     key: IMPL_ID,
     locale: NS,
   }, DocxDocumentBody)), 'dsh-simple-office: docx preview body')
-
-  ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-    name: 'conversation.composer.dock',
-    id: 'dsh-simple-office.composer-actions',
-    order: 900,
-  }, ComposerActionsBridge)), 'dsh-simple-office: composer actions bridge')
 
   ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',

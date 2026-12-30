@@ -94,6 +94,7 @@ dsh plugin --profile web add <path-to-this-checkout>
 
 ### AI 选区引用
 
+- 从工作区文件树中直接打开文档，或在新会话尚未发送第一条消息时打开文档，选中文字同样会出现 **AI编辑**；不需要先切回已有对话。加入的引用仍进入该 Session 的输入框。
 - 在编辑器中选中文字，点击浮出的 **AI编辑** 按钮，在对话框填写意见。对话框只保留意见输入框、**取消 / 确定** 按钮和底部灰色快捷键提示；`Enter` 等价于 **确定**，`Shift+Enter` 换行。标题与按钮使用与菜单栏一致的 Fluent 图标。
 - 打开对话框和输入意见期间保持选区高亮。每次确认都会把当前文档作为引用，不再显示/保存“是否引用”选项，也没有“立即发送”按钮；多次确认可累积多个选区。
 - 每次确认插入一个原子引用块：行内显示 **文档选区** 和修改意见；意见同时写入引用摘要和 payload 的 `comment` 字段，删除引用块会一并删除意见。悬停可见文件名、选区摘要和完整意见；插入后要改意见需删除后重新添加。
@@ -104,7 +105,7 @@ dsh plugin --profile web add <path-to-this-checkout>
 
 ## 技术栈
 
-- **DSH Client 插件**：使用 `documentPreviews`、`sidebar.right.tab.document`、`shell.overlay`、`conversation.composer.dock` 等扩展点；界面跟随 DSH 的明暗主题和语言。当前要求 `engines.dsh: ^0.4.0-rc.1`。
+- **DSH Client 插件**：使用 `documentPreviews`、`sidebar.right.tab.document`、`shell.overlay`、`conversation.user.text.node` 等扩展点，并从 session 槽位的标准 props 读取 `inputActions`；界面跟随 DSH 的明暗主题和语言。当前要求 `engines.dsh: ^0.4.0-rc.1`。
 - **DOCX 引擎**：EigenPal [DOCX Editor](https://github.com/eigenpal/docx-editor) `@docx-editor.dev/core`、`react`、`i18n` 2.46.0（Apache-2.0），负责解析、分页渲染、编辑命令和保存；未使用 Pro 包。
 - **字体 shaping**：需要字体时按需加载同包内的 HarfBuzz 15.0.0 WASM；`client.harfbuzz.js` 是带顶层 await 的异步 chunk，由 DOCX Editor 的字体加载路径触发，不在打开文档时预先加载。
 - **文件读写**：用 DSH `workspaceFiles.readBytes(sessionId, { path, hostId? }, …)` 读取文件字节；用插件自己的 Host 路由 `POST /api/simple-office/save` 保存，并校验 Session、文件版本、`.docx` 类型与沙箱策略。保存路由目前只支持本地文件系统。
